@@ -48,8 +48,8 @@
           - "{{ item.port }}"
       loop:
         - {name: ktranslate-traps-molecule, port: 1620/udp, expected: '0.0.0.0:162'}
-        - {name: ktranslate-traps-molecule, port: 8083/tcp, expected: '127.0.0.1:8083'}
-        - {name: ktranslate-traps-file-molecule, port: 1620/udp, expected: '127.0.0.1:11621'}
+        - {name: ktranslate-traps-molecule, port: 8083/tcp, expected: '0.0.0.0:18084'}
+        - {name: ktranslate-traps-file-molecule, port: 1620/udp, expected: '0.0.0.0:11621'}
       register: anro_ktranslate_test_trap_ports
       changed_when: false
       failed_when: >-
@@ -58,7 +58,7 @@
 
     - name: TRAPS | Wait for Prometheus scrape readiness
       ansible.builtin.uri:
-        url: http://127.0.0.1:8083/metrics
+        url: http://127.0.0.1:18084/metrics
         return_content: true
         use_proxy: false
       register: anro_ktranslate_test_trap_scrape
