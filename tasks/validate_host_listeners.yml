@@ -1,0 +1,28 @@
+---
+- name: VALIDATE HOST LISTENERS | Check declared listener ports
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - item.address is match('^.*:[0-9]+$')
+      - item.address.split(':')[-1] | int > 0
+      - item.address.split(':')[-1] | int <= 65535
+      - (item.protocol ~ ':' ~ (item.address.split(':')[-1] | int | string)) not in anro_ktranslate_host_listeners
+    fail_msg: >-
+      Invalid or duplicate host listener {{ item.protocol }}/{{ item.address }}
+      for {{ anro_ktranslate_validation_instance.name }}. Assign a unique port.
+  loop: "{{ anro_ktranslate_declared_listeners }}"
+  when: item.address is not none and item.address | length > 0
+  vars:
+    anro_ktranslate_declared_listeners:
+      - protocol: tcp
+        address: "{{ anro_ktranslate_validation_instance.ktranslate_args.prom_listen | default(None) }}"
+      - protocol: udp
+        address: "{{ anro_ktranslate_validation_instance.config.trap.listen | default(None) }}"
+  register: anro_ktranslate_listener_checks
+
+- name: VALIDATE HOST LISTENERS | Record declared listener reservations
+  ansible.builtin.set_fact:
+    anro_ktranslate_host_listeners: >-
+      {{ anro_ktranslate_host_listeners + [item.item.protocol ~ ':' ~ (item.item.address.split(':')[-1] | int | string)] }}
+  loop: "{{ anro_ktranslate_listener_checks.results }}"
+  when: not (item.skipped | default(false))
