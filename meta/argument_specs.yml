@@ -94,9 +94,16 @@ argument_specs:
 
       anro_ktranslate_default_network:
         type: str
-        default: "bridge"
+        default: "host"
         description:
           - Default Podman network mode for instances.
+
+      anro_ktranslate_discovery_enabled:
+        type: bool
+        default: false
+        description:
+          - Permit automatic activation of typed discovery instances.
+          - When false, discovery definitions are rendered but services and timers are stopped.
 
       anro_ktranslate_default_pull_policy:
         type: str
@@ -138,7 +145,7 @@ argument_specs:
         default:
           - "-format=prometheus"
           - "-sinks=prometheus"
-          - "-prom_listen=:8082"
+          - "-prom_listen=127.0.0.1:8082"
         description:
           - >-
             Default arguments appended after the container image. The upstream
@@ -169,8 +176,8 @@ argument_specs:
         description:
           - Defines independent reusable instance defaults keyed by instance type.
           - Built-in profiles are polling, discovery, and traps.
-          - The traps profile listens on container UDP 1620 and exposes Prometheus on TCP 8083.
-          - By default it publishes host UDP 162 on all IPv4 interfaces and TCP 8083 on loopback.
+          - The traps profile listens on host UDP 162 and exports flat JSON to stdout.
+          - Discovery is disabled unless explicitly opted in.
           - The traps profile disables polling and defaults to restart on SNMP configuration changes.
           - Profiles do not inherit from other profiles.
           - A non-empty instance type selects the same-named profile; omitted, null, or empty type values skip profiles.
@@ -309,7 +316,7 @@ argument_specs:
             description:
               - Podman publish specifications such as 127.0.0.1:18082:8082/tcp.
               - Must be empty when network is host.
-              - The traps profile defaults to 0.0.0.0:162:1620/udp and 127.0.0.1:8083:8083/tcp.
+              - The traps profile defaults to no published ports.
               - Explicit lists replace profile mappings; use an empty list for host networking.
 
           discovery_output:
@@ -333,7 +340,7 @@ argument_specs:
                 writable per-instance directory for application-generated output.
               - >-
                 Enable explicitly when overriding the traps profile to use a file sink.
-                The default Prometheus sink does not require writable runtime storage.
+                The default stdout sink does not require writable runtime storage.
 
           url:
             type: str

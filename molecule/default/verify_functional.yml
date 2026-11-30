@@ -1,5 +1,5 @@
 ---
-- name: FUNCTIONAL | Verify polling and discovery results
+- name: FUNCTIONAL | Verify polling results
   hosts: ktranslate-rocky9
   become: true
   gather_facts: false
@@ -43,68 +43,6 @@
         (anro_ktranslate_test_poll_scrape.content | default('') | regex_search('(?m)^[^#\\n]+router02[^\\n]*[ ]+[0-9]')) is not none
       retries: 60
       delay: 3
-
-    - name: DISCOVERY | Read generated device inventory
-      ansible.builtin.slurp:
-        src: /etc/ktranslate/ktranslate-discovery-molecule/runtime/discovery.yaml
-      register: anro_ktranslate_test_discovery
-
-    - name: DISCOVERY | Assert both simulated devices were discovered
-      ansible.builtin.assert:
-        that:
-          - anro_ktranslate_test_discovered_ips | sort == ['172.29.0.21', '172.29.0.22']
-      vars:
-        anro_ktranslate_test_discovered_config: "{{ anro_ktranslate_test_discovery.content | b64decode | from_yaml }}"
-        anro_ktranslate_test_discovered_ips: >-
-          {{ anro_ktranslate_test_discovered_config.devices.values() | map(attribute='device_ip') | list }}
-
-    - name: DISCOVERY | Inspect completed one-shot service
-      ansible.builtin.command:
-        argv:
-          - systemctl
-          - show
-          - ktranslate-discovery-molecule.service
-          - --property=ActiveState,Result,ExecMainStatus
-      register: anro_ktranslate_test_discovery_service
-      changed_when: false
-
-    - name: DISCOVERY | Assert successful finite execution
-      ansible.builtin.assert:
-        that:
-          - "'ActiveState=inactive' in anro_ktranslate_test_discovery_service.stdout_lines"
-          - "'Result=success' in anro_ktranslate_test_discovery_service.stdout_lines"
-          - "'ExecMainStatus=0' in anro_ktranslate_test_discovery_service.stdout_lines"
-
-    - name: DISCOVERY | Verify completed container was removed
-      ansible.builtin.command:
-        argv: [podman, container, exists, ktranslate-discovery-molecule]
-      register: anro_ktranslate_test_discovery_container
-      changed_when: false
-      failed_when: anro_ktranslate_test_discovery_container.rc != 1
-
-    # Start the scheduled service explicitly instead of waiting an hour for its timer.
-    - name: DISCOVERY | Verify scheduled timer is active
-      ansible.builtin.command:
-        argv: [systemctl, is-active, ktranslate-discovery-timer.timer]
-      changed_when: false
-
-    - name: DISCOVERY | Exercise scheduled service
-      ansible.builtin.systemd_service:
-        name: ktranslate-discovery-timer.service
-        state: started
-
-    - name: DISCOVERY | Read scheduled discovery inventory
-      ansible.builtin.slurp:
-        src: /etc/ktranslate/ktranslate-discovery-timer/runtime/discovery.yaml
-      register: anro_ktranslate_test_timer_output
-
-    - name: DISCOVERY | Assert scheduled discovery found both peers
-      ansible.builtin.assert:
-        that:
-          - anro_ktranslate_test_timer_ips | sort == ['172.29.0.21', '172.29.0.22']
-      vars:
-        anro_ktranslate_test_timer_config: "{{ anro_ktranslate_test_timer_output.content | b64decode | from_yaml }}"
-        anro_ktranslate_test_timer_ips: "{{ anro_ktranslate_test_timer_config.devices.values() | map(attribute='device_ip') | list }}"
 
 - name: FUNCTIONAL | Verify controller-visible polling endpoints
   hosts: ktranslate-rocky9

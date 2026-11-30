@@ -15,15 +15,13 @@
       - name: ktranslate-traps-molecule
         type: traps
         enabled: true
-        ports:
-          - "0.0.0.0:162:1620/udp"
-          - "0.0.0.0:18084:8083/tcp"
-        # Inherit production port mappings to exercise the standard UDP port.
+        # Inherit the production host listener and stdout sink.
       - name: ktranslate-traps-file-molecule
         type: traps
         enabled: true
-        ports:
-          - "0.0.0.0:11621:1620/udp"
+        config:
+          trap:
+            listen: "0.0.0.0:11621"
         runtime_output: true
         ktranslate_args:
           format: flat_json

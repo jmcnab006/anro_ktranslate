@@ -10,7 +10,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_instance: >-
       {{
-        {'files': []}
+        {'files': [], 'enabled': true}
         | combine(anro_ktranslate_instance_defaults, recursive=true, list_merge='replace')
         | combine(
             anro_ktranslate_profiles[anro_ktranslate_raw_instance.type]
@@ -25,6 +25,14 @@
             recursive=false
           )
       }}
+
+# Preserve the declaration and its files while preventing automatic discovery.
+- name: CONFIGURE INSTANCE | Disable discovery unless explicitly opted in
+  ansible.builtin.set_fact:
+    anro_ktranslate_instance: "{{ anro_ktranslate_instance | combine({'enabled': false}) }}"
+  when:
+    - anro_ktranslate_instance.type == 'discovery'
+    - not (anro_ktranslate_discovery_enabled | bool)
 
 # Remove null keyed arguments after merging. null is the documented operator
 # mechanism for deleting an argument supplied by a selected type profile without

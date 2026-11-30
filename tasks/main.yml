@@ -23,7 +23,10 @@
 # instance configuration only.
 - name: MAIN | Normalize and configure desired ktranslate instances
   ansible.builtin.include_tasks: configure_instance.yml
-  loop: "{{ anro_ktranslate_instances }}"
+  loop: >-
+    {{ (anro_ktranslate_instances | rejectattr('type', 'defined') | list)
+       + (anro_ktranslate_instances | selectattr('type', 'defined') | rejectattr('type', 'equalto', 'discovery') | list)
+       + (anro_ktranslate_instances | selectattr('type', 'defined') | selectattr('type', 'equalto', 'discovery') | list) }}
   loop_control:
     loop_var: anro_ktranslate_raw_instance
     label: "{{ anro_ktranslate_raw_instance.type | default('untyped', true) }}/{{ anro_ktranslate_raw_instance.name }}"

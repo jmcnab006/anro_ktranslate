@@ -35,6 +35,16 @@
       when:
         - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'timer'
 
+    - name: INSTANCE | Stop disabled finite discovery service
+      ansible.builtin.systemd_service:
+        name: "{{ anro_ktranslate_instance.name }}.service"
+        enabled: false
+        state: stopped
+        daemon_reload: "{{ anro_ktranslate_unit_template.changed }}"
+      when:
+        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) != 'persistent'
+        - not (anro_ktranslate_instance.enabled | bool)
+
     # A completed oneshot is inactive, so `state: started` on every converge
     # would rerun discovery. Record a successful deployment instead.
     - name: INSTANCE | Check successful one-shot deployment marker

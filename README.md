@@ -110,71 +110,30 @@ mapping exists only to make common CLI overrides composable.
 
 ## Built-in profiles
 
-Three independent type profiles cover the common deployment roles:
+Polling and traps are the primary persistent workloads. Discovery remains an
+experimental addon; `anro_ktranslate_discovery_enabled: false` prevents automatic
+activation even when a typed discovery instance declares `enabled: true`.
+Existing discovery definitions are rendered and stopped, not deleted. They still
+require runtime ownership settings when writable discovery output is configured.
 
-```yaml
-anro_ktranslate_profiles:
-  polling:
-    ktranslate_args:
-      snmp: /etc/ktranslate/snmp.yaml
-      format: prometheus
-      sinks: prometheus
-      prom_listen: ":8082"
-
-  discovery:
-    ktranslate_args:
-      snmp: /etc/ktranslate/snmp.yaml
-      snmp_discovery_on_start: true
-      snmp_out_file: /etc/ktranslate/runtime/discovery.yaml
-    discovery_output: true
-
-  traps:
-    lifecycle:
-      mode: persistent
-    # Publish the standard trap port without privileged binding inside the container.
-    ports:
-      - "0.0.0.0:162:1620/udp"
-      - "127.0.0.1:8083:8083/tcp"
-    # Listener changes require a new process; device-only signal reload is
-    # not a reliable way to rebind the trap socket.
-    reload: restart
-    config:
-      trap:
-        listen: "0.0.0.0:1620"
-        transport: udp
-        version: v2c
-        trap_only: true
-        drop_undefined: false
-    ktranslate_args:
-      snmp: /etc/ktranslate/snmp.yaml
-      format: prometheus
-      sinks: prometheus
-      # Keep trap and polling endpoints independent, including host networking.
-      prom_listen: ":8083"
-    runtime_output: false
-```
-
-The `traps` profile is a persistent trap-only receiver on UDP 1620 with a
-Prometheus endpoint on TCP 8083 (polling uses 8082). Configuration changes
-restart the service to rebind the socket. By default, bridge networking publishes
-UDP 162 on all IPv4 host interfaces and TCP 8083 on host loopback. Explicit
-`ports` lists replace these defaults. Other profiles do not inherit these mappings.
-Prometheus does not necessarily convert trap events into metric samples: the
-upstream formatter inspected for this change does not handle trap events.
-Use an event sink to retain payloads; a successful scrape is not evidence of
-trap delivery.
+Host networking is the default. Polling exposes Prometheus on `127.0.0.1:8082`;
+traps bind `0.0.0.0:162` and export flat JSON to stdout (the service journal).
+Assign distinct listener ports to multiple instances. The role conservatively
+rejects duplicate declared host ports for typed polling and trap instances;
+raw commands, URL-provided listeners and other applications must be checked by
+operators. Prometheus is not a raw trap-event sink.
 
 ### Polling instance
 
 A normal poller needs only to select its type and provide its device/config
-file and any deployment-specific port mapping:
+file and any deployment-specific listener:
 
 ```yaml
 anro_ktranslate_instances:
   - name: ktranslate-poll-router-001
     type: polling
-    ports:
-      - "127.0.0.1:18082:8082/tcp"
+    ktranslate_args:
+      prom_listen: "127.0.0.1:18082"
     config: "{{ router_001_snmp_config }}"
     reload: signal
     reload_signal: USR2
@@ -182,7 +141,7 @@ anro_ktranslate_instances:
 
 ### Discovery override without command duplication
 
-Only the changed CLI argument is declared on the instance:
+Discovery is deferred during primary collector testing. To experiment with the retained addon, explicitly opt in. Only the changed CLI argument is declared on the instance:
 
 ```yaml
 anro_ktranslate_instances:
@@ -205,36 +164,29 @@ preserves that runtime file but never renders it or promotes it into a polling
 instance. Sanitization, approval, and publication of discovered inventory are
 intentionally outside this role.
 
-### Trap instance with Prometheus output
+### Trap instance with JSON stdout output
 
 ```yaml
 anro_ktranslate_instances:
   - name: ktranslate-traps-site-001
     type: traps
-    ports:
-      - "0.0.0.0:162:1620/udp"
-      - "127.0.0.1:8083:8083/tcp"
+    enabled: true
 ```
 
-The explicit `ports` list above is optional because it matches the profile defaults.
-The standard host UDP port 162 requires sufficient host privileges and must not
-already be occupied. The role uses system-level Podman services; no additional
-container capability is needed for this port mapping. Restrict
-trap ingress using firewall policy. SNMPv2c community matching is not a reliable
-access-control boundary in upstream ktranslate. Use SNMPv3 where appropriate.
-For host networking, explicitly set `ports: []` and override
-`config.trap.listen` to `0.0.0.0:162`; the process must have permission to bind
-that privileged port. Host networking also exposes the Prometheus listener
-directly; restrict access with firewall policy. Multiple trap instances on one
-host must use distinct host addresses or ports.
-For combined polling and traps, add `config.trap` to a polling instance, set
-`trap_only: false`, publish UDP explicitly and use `reload: restart`.
+The host UDP port 162 must be free. Restrict ingress using the host firewall.
+SNMPv2c community matching is not a reliable access-control boundary; use
+SNMPv3 where appropriate. The default capabilities retain NET_BIND_SERVICE
+for privileged binding and NET_RAW for the upstream executable.
 
 ```bash
-curl -fsS http://127.0.0.1:8083/metrics
+sudo journalctl -u ktranslate-traps-site-001.service -f
 snmptrap -v 2c -c public 127.0.0.1:162 '' \
   .1.3.6.1.6.3.1.1.5.3 .1.3.6.1.2.1.1.5.0 s manual-trap-test
 ```
+
+Verify the event payload in the journal, not merely the listener startup message.
+For bridge networking, explicitly select `network: bridge`, set the trap
+listener to `0.0.0.0:1620` and publish `0.0.0.0:162:1620/udp`.
 
 ### Trap instance with file output
 
@@ -246,8 +198,9 @@ configuration. File output needs a retention policy.
 anro_ktranslate_instances:
   - name: ktranslate-traps-file
     type: traps
-    ports:
-      - "127.0.0.1:11621:1620/udp"
+    config:
+      trap:
+        listen: "127.0.0.1:11621"
     runtime_output: true
     ktranslate_args:
       format: flat_json
@@ -309,7 +262,8 @@ anro_ktranslate_config_dir: "/etc/ktranslate"
 anro_ktranslate_environment_dir: "/etc/ktranslate/environment"
 anro_ktranslate_service_prefix: "ktranslate"
 
-anro_ktranslate_default_network: bridge
+anro_ktranslate_default_network: host
+anro_ktranslate_discovery_enabled: false
 anro_ktranslate_default_pull_policy: missing
 anro_ktranslate_default_restart_sec: 5
 anro_ktranslate_default_stop_timeout: 30
@@ -333,7 +287,7 @@ anro_ktranslate_instances:
     enabled: true
 
     image: "kentik/ktranslate:<pinned-version>"
-    network: bridge
+    network: host
     pull_policy: missing
     restart_sec: 5
     stop_timeout: 30
@@ -591,15 +545,17 @@ the current files.
 
 ## Network modes
 
-Bridge is the default:
+Bridge is an explicit override. Bind the application to a reachable container address:
 
 ```yaml
 network: bridge
 ports:
   - "127.0.0.1:18082:8082/tcp"
+ktranslate_args:
+  prom_listen: "0.0.0.0:8082"
 ```
 
-Host networking is supported:
+Host networking is the default:
 
 ```yaml
 network: host
@@ -751,19 +707,17 @@ Molecule host limit does not skip fixture creation. The sibling containers
 Docker network `ktranslate-molecule` (172.29.0.0/24). The Rocky host joins that
 network too. Convergence rechecks fixture readiness in case preparation was skipped.
 Only systemd-managed KTranslate workloads run in nested Podman,
-using its separate default bridge. Preparation checks real SNMP and HTTP responses.
+sharing the Rocky host network namespace. Preparation checks real SNMP and HTTP responses.
 The controller needs a local Docker daemon and the `community.docker` collection
 (`ansible-galaxy collection install community.docker`).
 The network name, subnet and ports must be free. Cleanup removes the peers and
 network; do not run concurrent scenarios using the same container names.
 
-Convergence deploys two pollers (local and URL-backed), a finite discovery job,
-a scheduled discovery service/timer, and independent Prometheus and JSON trap
-receivers. Verification checks actual device-labelled metrics, both discovered
-IP addresses, timer activation and its service output, and real SNMPv2c trap
-export before and after restart. The Prometheus trap formatter's unsupported-event warning is checked separately from JSON event export. Idempotence runs
-before verification. Ubuntu retains disabled lifecycle rendering and transition
-checks without contacting SNMP devices.
+Convergence deploys two pollers (local and URL-backed), a stdout trap receiver,
+and a file trap receiver. Verification checks actual device-labelled metrics,
+real SNMPv2c event payloads, host networking and file export after restart.
+Idempotence runs before verification. Ubuntu retains disabled discovery lifecycle
+rendering and transition checks without contacting SNMP devices.
 
 After `molecule converge`, inspect the sibling Docker containers and the nested
 Podman services:
@@ -776,12 +730,9 @@ curl -fsS http://127.0.0.1:18083/metrics
 molecule login
 ```
 
-Inside Rocky, traps use UDP 162 and Prometheus TCP 8083 (loopback); the file
-receiver uses UDP 11621. Completed discovery containers are removed by design.
-The scheduled discovery timer is active; verification explicitly starts its
-service rather than waiting for the scheduled interval. Recreate the default
-scenario with `molecule destroy` and `molecule converge` after changing outer
-Docker port mappings. Nested Podman requires working kernel NAT/bridge support.
+Inside Rocky, traps use UDP 162 and the file receiver uses UDP 11621.
+No discovery jobs execute in the default scenario. Recreate the scenario with
+`molecule destroy` and `molecule converge` after changing outer Docker mappings.
 Set `ANRO_KTRANSLATE_TEST_IMAGE` to a validated image digest for reproducibility.
 Supporting images remain test-only mutable tags. SNMPv3 and OTLP coverage remain
 follow-up work.
@@ -833,10 +784,14 @@ Run `molecule test` for trap integration coverage.
 
 ## Discovery lifecycle (Podman + systemd)
 
+Discovery is experimental and disabled for automatic activation by default.
+Set `anro_ktranslate_discovery_enabled: true` only when testing discovery.
+Disabled units remain manually startable by an administrator; this is not a security boundary.
+
 Profiles and instances may declare `lifecycle.mode`: `persistent` (continuous,
 `Restart=always`), `oneshot` (manually started service), or `timer` (systemd
 scheduled one-shot). Polling and traps remain persistent; discovery defaults to
-`oneshot` with `run_on_deploy: true`. Instance lifecycle mappings merge recursively over profile defaults.
+`oneshot` with `run_on_deploy: false`. Instance lifecycle mappings merge recursively over profile defaults.
 
 ```yaml
 anro_ktranslate_instances:

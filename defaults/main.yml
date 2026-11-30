@@ -40,7 +40,10 @@ anro_ktranslate_environment_dir: "/etc/ktranslate/environment"
 anro_ktranslate_service_prefix: "ktranslate"
 
 # Container defaults. Individual instances may override each value.
-anro_ktranslate_default_network: "bridge"
+anro_ktranslate_default_network: "host"
+
+# Discovery is retained for development but must be explicitly opted into.
+anro_ktranslate_discovery_enabled: false
 anro_ktranslate_default_pull_policy: "missing"
 anro_ktranslate_default_restart_sec: 5
 anro_ktranslate_default_stop_timeout: 30
@@ -54,7 +57,7 @@ anro_ktranslate_default_start_limit_burst: 5
 anro_ktranslate_default_command:
   - "-format=prometheus"
   - "-sinks=prometheus"
-  - "-prom_listen=:8082"
+  - "-prom_listen=127.0.0.1:8082"
 
 
 # Every container receives a role-owned SNMP configuration. Optional remote and
@@ -92,12 +95,12 @@ anro_ktranslate_profiles:
       snmp: /etc/ktranslate/snmp.yaml
       format: prometheus
       sinks: prometheus
-      prom_listen: ":8082"
+      prom_listen: "127.0.0.1:8082"
 
   discovery:
     lifecycle:
       mode: oneshot
-      run_on_deploy: true
+      run_on_deploy: false
       timeout_start_sec: 1800
       timer:
         on_boot_sec: "2min"
@@ -113,8 +116,7 @@ anro_ktranslate_profiles:
   traps:
     lifecycle:
       mode: persistent
-    network: host
-    # Publish the standard trap port without privileged binding inside the container.
+    # Bind directly to the host UDP port; bridge deployments must override the listener.
     ports: []
     # Listener changes require a new process; device-only signal reload is
     # not a reliable way to rebind the trap socket.
@@ -128,10 +130,9 @@ anro_ktranslate_profiles:
         drop_undefined: false
     ktranslate_args:
       snmp: /etc/ktranslate/snmp.yaml
-      format: json
-      sinks: file
-      # Keep trap and polling endpoints independent, including host networking.
-      prom_listen: ":8083"
+      format: flat_json
+      sinks: stdout
+      prom_listen: null
     runtime_output: false
 
 # Remove role-managed units, containers, configuration directories, and

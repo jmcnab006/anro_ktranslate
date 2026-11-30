@@ -72,6 +72,10 @@
     loop_var: anro_ktranslate_profile_entry
     label: "{{ anro_ktranslate_profile_entry.key }}"
 
+- name: VALIDATE | Initialize host listener reservations
+  ansible.builtin.set_fact:
+    anro_ktranslate_host_listeners: []
+
 # Raw instances are normalized before detailed validation so values inherited
 # from profiles receive the same validation as values written on the instance.
 - name: VALIDATE | Validate ktranslate instance definitions

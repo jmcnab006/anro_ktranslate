@@ -21,7 +21,7 @@
     anro_ktranslate_instances:
       - name: ktranslate-lifecycle-test
         type: discovery
-        enabled: false
+        enabled: true
         lifecycle:
           mode: timer
           timeout_start_sec: 120

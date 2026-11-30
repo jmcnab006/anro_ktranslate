@@ -11,7 +11,7 @@
   changed_when: false
   until: >-
     anro_ktranslate_test_trap_socket.rc == 0 and
-    '00000000:0654' in anro_ktranslate_test_trap_socket.stdout
+    '00000000:2D65' in anro_ktranslate_test_trap_socket.stdout
   retries: 30
   delay: 2
 
@@ -19,7 +19,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_test_trap_marker: "molecule-trap-{{ now(utc=true, fmt='%Y%m%d%H%M%S%f') }}"
 
-- name: TRAPS | Send real SNMPv2c notification through published UDP port
+- name: TRAPS | Send real SNMPv2c notification through host UDP port
   ansible.builtin.command:
     argv:
       - snmptrap
