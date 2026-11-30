@@ -46,6 +46,6 @@ ExecStop={{ anro_ktranslate_podman_binary }} stop --ignore --time={{ anro_ktrans
 ExecStopPost={{ anro_ktranslate_podman_binary }} rm --force --ignore {{ anro_ktranslate_instance.name }}
 
 [Install]
-{% if (anro_ktranslate_instance.lifecycle.mode | default("persistent")) != "timer" %}
+{% if (anro_ktranslate_instance.lifecycle.mode | default("persistent")) == "persistent" %}
 WantedBy=multi-user.target
 {% endif %}

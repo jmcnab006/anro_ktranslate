@@ -23,7 +23,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_validation_instance: >-
       {{
-        {'files': []}
+        {'files': [], 'enabled': true}
         | combine(anro_ktranslate_instance_defaults, recursive=true, list_merge='replace')
         | combine(
             anro_ktranslate_profiles[anro_ktranslate_raw_instance.type]
@@ -38,6 +38,14 @@
             recursive=false
           )
       }}
+
+# Preserve the declaration and its files while preventing automatic discovery.
+- name: VALIDATE EFFECTIVE INSTANCE | Disable discovery unless explicitly opted in
+  ansible.builtin.set_fact:
+    anro_ktranslate_validation_instance: "{{ anro_ktranslate_validation_instance | combine({'enabled': false}) }}"
+  when:
+    - anro_ktranslate_validation_instance.type == 'discovery'
+    - not (anro_ktranslate_discovery_enabled | bool)
 
 # A raw command and keyed arguments represent two different configuration modes.
 # Rejecting their combination avoids hidden precedence and makes the generated
@@ -90,3 +98,12 @@
       no arbitrary Podman arguments or Podman socket mounts, and only
       explicitly permitted capabilities.
   when: anro_ktranslate_security_strict | bool
+
+# Reserve ports conservatively across addresses; wildcard listeners can overlap
+# specific addresses. Raw commands and URL-supplied listeners remain operator-owned.
+- name: VALIDATE EFFECTIVE INSTANCE | Reserve declared host listeners
+  ansible.builtin.include_tasks: validate_host_listeners.yml
+  when:
+    - anro_ktranslate_validation_instance.enabled | bool
+    - (anro_ktranslate_validation_instance.network | default(anro_ktranslate_default_network)) == 'host'
+    - anro_ktranslate_validation_instance.type in ['polling', 'traps']
