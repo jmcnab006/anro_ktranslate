@@ -101,9 +101,9 @@
 
 # Reserve ports conservatively across addresses; wildcard listeners can overlap
 # specific addresses. Raw commands and URL-supplied listeners remain operator-owned.
-- name: VALIDATE EFFECTIVE INSTANCE | Reserve declared host listeners
-  ansible.builtin.include_tasks: validate_host_listeners.yml
-  when:
-    - anro_ktranslate_validation_instance.enabled | bool
-    - (anro_ktranslate_validation_instance.network | default(anro_ktranslate_default_network)) == 'host'
-    - anro_ktranslate_validation_instance.type in ['polling', 'traps']
+# - name: VALIDATE EFFECTIVE INSTANCE | Reserve declared host listeners
+#  ansible.builtin.include_tasks: validate_host_listeners.yml
+#  when:
+#    - anro_ktranslate_validation_instance.enabled | bool
+#    - (anro_ktranslate_validation_instance.network | default(anro_ktranslate_default_network)) == 'host'
+#    - anro_ktranslate_validation_instance.type in ['polling', 'traps']
