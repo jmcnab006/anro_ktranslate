@@ -21,6 +21,9 @@
       - name: ktranslate-polling-url
         type: polling
         enabled: true
+        image: >-
+          {{ lookup('ansible.builtin.env', 'ANRO_KTRANSLATE_TEST_OVERRIDE_IMAGE')
+             | default(anro_ktranslate_image, true) }}
         ktranslate_args:
           prom_listen: "0.0.0.0:18083"
         url: http://172.29.0.20:8080/devices.yaml

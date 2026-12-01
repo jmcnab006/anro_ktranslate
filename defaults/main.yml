@@ -1,5 +1,6 @@
 ---
-# Default ktranslate image. Pin this to an explicit version or digest in production.
+# Default image inherited by instances unless overridden by defaults, profile or instance.
+# Pin this to an explicit version or digest in production.
 anro_ktranslate_image: "docker.io/kentik/ktranslate:latest"
 
 anro_ktranslate_debug: false

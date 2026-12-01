@@ -1,4 +1,9 @@
 ---
+# Ensure the image is available before changing service files or stopping a container.
+- name: INSTANCE | Ensure image availability for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.include_tasks: instance/05_image.yml
+  when: anro_ktranslate_instance.enabled | bool
+
 # Keep the lifecycle order unchanged; included files share instance variables.
 - name: INSTANCE | Paths for {{ anro_ktranslate_instance.name }}
   ansible.builtin.include_tasks: instance/10_paths.yml

@@ -23,7 +23,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_validation_instance: >-
       {{
-        {'files': [], 'enabled': true}
+        {'files': [], 'enabled': true, 'image': anro_ktranslate_image}
         | combine(anro_ktranslate_instance_defaults, recursive=true, list_merge='replace')
         | combine(
             anro_ktranslate_profiles[anro_ktranslate_raw_instance.type]
@@ -78,7 +78,7 @@
   ansible.builtin.assert:
     quiet: true
     that:
-      - "'@sha256:' in (anro_ktranslate_validation_instance.image | default(anro_ktranslate_image))"
+      - "'@sha256:' in anro_ktranslate_validation_instance.image"
       - "(anro_ktranslate_validation_instance.cap_add | default([]) | difference(anro_ktranslate_security_allowed_capabilities)) | length == 0"
       - "(anro_ktranslate_validation_instance.extra_podman_args | default([])) | length == 0"
       - "(anro_ktranslate_validation_instance.volumes | default([]) | rejectattr('read_only', 'defined') | list | length) == 0"

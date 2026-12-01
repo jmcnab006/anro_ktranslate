@@ -10,6 +10,53 @@
       loop: [ktranslate-polling-ansible, ktranslate-polling-url]
       changed_when: false
 
+    - name: POLLING | Inspect running image references
+      ansible.builtin.command:
+        argv:
+          - podman
+          - container
+          - inspect
+          - --format
+          - "{{ '{{.Image}}' }}"
+          - "{{ item.name }}"
+      loop: "{{ anro_ktranslate_test_images }}"
+      register: anro_ktranslate_test_running_images
+      changed_when: false
+      vars:
+        anro_ktranslate_test_default_image: >-
+          {{ lookup('ansible.builtin.env', 'ANRO_KTRANSLATE_TEST_IMAGE')
+             | default('docker.io/kentik/ktranslate:latest', true) }}
+        anro_ktranslate_test_images:
+          - name: ktranslate-polling-ansible
+            image: "{{ anro_ktranslate_test_default_image }}"
+          - name: ktranslate-polling-url
+            image: >-
+              {{ lookup('ansible.builtin.env', 'ANRO_KTRANSLATE_TEST_OVERRIDE_IMAGE')
+                 | default(anro_ktranslate_test_default_image, true) }}
+
+    - name: POLLING | Inspect expected local image identities
+      ansible.builtin.command:
+        argv:
+          - podman
+          - image
+          - inspect
+          - --format
+          - "{{ '{{.Id}}' }}"
+          - "{{ item.item.image }}"
+      loop: "{{ anro_ktranslate_test_running_images.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      register: anro_ktranslate_test_expected_images
+      changed_when: false
+
+    - name: POLLING | Assert each container uses its effective image
+      ansible.builtin.assert:
+        that:
+          - (item.stdout | trim | regex_replace('^sha256:', '')) == (item.item.stdout | trim | regex_replace('^sha256:', ''))
+      loop: "{{ anro_ktranslate_test_expected_images.results }}"
+      loop_control:
+        label: "{{ item.item.item.name }}"
+
     - name: POLLING | Read effective poller configuration
       ansible.builtin.slurp:
         src: "/etc/ktranslate/{{ item }}/snmp.yaml"

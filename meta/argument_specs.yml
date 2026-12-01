@@ -265,7 +265,8 @@ argument_specs:
           image:
             type: str
             description:
-              - Per-instance Podman image override.
+              - Fully qualified per-instance Podman image reference (tag or digest).
+              - Overrides the selected profile, instance defaults and global image.
 
           network:
             type: str

@@ -10,7 +10,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_instance: >-
       {{
-        {'files': [], 'enabled': true}
+        {'files': [], 'enabled': true, 'image': anro_ktranslate_image}
         | combine(anro_ktranslate_instance_defaults, recursive=true, list_merge='replace')
         | combine(
             anro_ktranslate_profiles[anro_ktranslate_raw_instance.type]

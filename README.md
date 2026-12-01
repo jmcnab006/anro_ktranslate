@@ -18,6 +18,19 @@ Docker is not a supported application runtime. Rocky Linux 9 is the primary targ
 Podman requires fully qualified image names; the default is
 `docker.io/kentik/ktranslate:latest`. Fully qualify per-instance images too.
 
+Image precedence (highest first): instance `image`, selected profile `image`,
+`anro_ktranslate_instance_defaults.image`, then `anro_ktranslate_image`.
+Enabled instances check local image availability before changing service files.
+Missing images are pulled unless `pull_policy: never`, which requires a local
+image. The existing runtime pull policy remains unchanged, including `always`.
+Changing an image reference changes only the affected instance's service or
+launcher; the existing lifecycle handles activation. Unchanged references do
+not independently request a restart.
+
+For Molecule, set `ANRO_KTRANSLATE_TEST_OVERRIDE_IMAGE` to a second compatible
+polling image to exercise different image identities alongside
+`ANRO_KTRANSLATE_TEST_IMAGE`. Both must support the existing polling fixtures.
+
 ## Podman package dependencies
 
 The role installs `anro_ktranslate_podman_packages` using

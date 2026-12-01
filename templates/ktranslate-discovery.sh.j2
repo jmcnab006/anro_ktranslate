@@ -45,7 +45,7 @@ podman_args=(
 {% for podman_arg in anro_ktranslate_instance.extra_podman_args | default([]) %}
   {{ podman_arg | quote }}
 {% endfor %}
-  {{ (anro_ktranslate_instance.image | default(anro_ktranslate_image)) | quote }}
+  {{ anro_ktranslate_instance.image | quote }}
 {% for command_arg in anro_ktranslate_instance.command | default(anro_ktranslate_default_command) %}
   {{ command_arg | quote }}
 {% endfor %}

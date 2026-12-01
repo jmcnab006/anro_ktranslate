@@ -1,0 +1,33 @@
+---
+# Podman image exists returns 1 for an absent image and 125 for runtime errors.
+- name: INSTANCE | Check local effective image
+  ansible.builtin.command:
+    argv:
+      - "{{ anro_ktranslate_podman_binary }}"
+      - image
+      - exists
+      - "{{ anro_ktranslate_instance.image }}"
+  register: anro_ktranslate_image_exists
+  changed_when: false
+  failed_when: anro_ktranslate_image_exists.rc not in [0, 1]
+  check_mode: false
+
+- name: INSTANCE | Require local image when pulling is disabled
+  ansible.builtin.assert:
+    that:
+      - anro_ktranslate_image_exists.rc == 0
+    fail_msg: "Image {{ anro_ktranslate_instance.image }} is absent and pull_policy is never."
+  when: (anro_ktranslate_instance.pull_policy | default(anro_ktranslate_default_pull_policy)) == 'never'
+
+# Shared references are pulled only once because subsequent instances find the
+# image locally. The existing runtime pull policy remains authoritative at start.
+- name: INSTANCE | Pull missing effective image before activation
+  ansible.builtin.command:
+    argv:
+      - "{{ anro_ktranslate_podman_binary }}"
+      - pull
+      - "{{ anro_ktranslate_instance.image }}"
+  changed_when: true
+  when:
+    - anro_ktranslate_image_exists.rc == 1
+    - (anro_ktranslate_instance.pull_policy | default(anro_ktranslate_default_pull_policy)) != 'never'
