@@ -23,7 +23,7 @@ argument_specs:
       anro_ktranslate_nautobot_url:
         type: str
         default: ""
-        description: HTTPS Nautobot base URL, without /api/.
+        description: HTTP or HTTPS Nautobot base URL, without /api/.
       anro_ktranslate_nautobot_token:
         type: str
         default: ""
@@ -357,7 +357,7 @@ argument_specs:
             type: raw
             description:
               - Omitted or null disables Nautobot; an empty string selects all devices.
-              - Non-empty strings use Nautobot lookup API filter syntax.
+              - Non-empty strings use whitespace-separated key=value REST filters.
               - Generated devices are merged beneath existing SNMP configuration layers.
 
           url:

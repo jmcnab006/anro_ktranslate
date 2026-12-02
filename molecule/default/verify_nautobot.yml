@@ -18,13 +18,11 @@
         anro_ktranslate_instance:
           name: ktranslate-test-first
         anro_ktranslate_nautobot_records:
-          - value:
-              name: router01
-              primary_ip4:
-                address: 192.0.2.1/24
-          - value:
-              name: router02
-              primary_ip4: null
+          - name: router01
+            primary_ip4:
+              address: 192.0.2.1/24
+          - name: router02
+            primary_ip4: null
 
     - name: NAUTOBOT | Verify first instance device and static override
       ansible.builtin.assert:
@@ -45,10 +43,9 @@
         anro_ktranslate_instance:
           name: ktranslate-test-second
         anro_ktranslate_nautobot_records:
-          - value:
-              name: router03
-              primary_ip4:
-                address: 192.0.2.3/32
+          - name: router03
+            primary_ip4:
+              address: 192.0.2.3/32
 
     - name: NAUTOBOT | Verify instance inventory isolation
       ansible.builtin.assert:

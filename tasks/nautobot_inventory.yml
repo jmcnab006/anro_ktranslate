@@ -7,7 +7,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_eligible: >-
       {{ anro_ktranslate_nautobot_records
-         | map(attribute='value') | selectattr('primary_ip4', 'defined')
+         | selectattr('primary_ip4', 'defined')
          | selectattr('primary_ip4', 'mapping') | list }}
   no_log: true
 

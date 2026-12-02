@@ -443,13 +443,8 @@ under `files`. Generic `files` remain available for additional application files
 
 ## Nautobot device inventory (optional)
 
-Install the collection and its controller-side Python dependency in the same
-Python environment used by Ansible:
-
-```bash
-ansible-galaxy collection install -r collections/requirements.yml
-python -m pip install pynautobot
-```
+Uses the built-in Ansible REST client; no additional collection or Python
+package is required. API pagination is handled on the controller.
 
 ```yaml
 anro_ktranslate_nautobot_url: https://nautobot.example.com
@@ -470,11 +465,12 @@ anro_ktranslate_instances:
 ```
 
 Omit `nautobot_filter` or set it to `null` to disable lookup. An empty string
-queries all devices. Filter strings follow the collection lookup syntax and
-Nautobot version-specific filter names/values. Filters inherit through instance
+queries all devices. Filter strings use whitespace-separated `key=value` pairs with Nautobot
+version-specific filter names/values. Repeated keys are supported. Values are
+URL-encoded automatically; literal whitespace in values is not supported. Filters inherit through instance
 defaults and profiles; a scalar instance filter replaces the inherited filter.
-Use a read-only API token stored in Vault. HTTPS certificate verification is
-mandatory for this integration. No token is mounted into the container.
+Use a read-only API token stored in Vault. HTTPS is recommended and certificates are verified. HTTP is supported for
+trusted test environments but transmits the token without encryption. No token is mounted into the container.
 
 Nautobot supplies `devices.<name>.device_name` and `device_ip` (primary IPv4
 without prefix length). Devices without primary IPv4 are skipped and counted;

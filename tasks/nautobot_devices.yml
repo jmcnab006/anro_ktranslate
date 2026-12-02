@@ -1,14 +1,36 @@
 ---
-# Lookup plugins execute on the controller and handle REST pagination.
-- name: NAUTOBOT | Retrieve devices for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.set_fact:
-    anro_ktranslate_nautobot_records: >-
-      {{ query('networktocode.nautobot.lookup', 'devices',
-               api_endpoint=anro_ktranslate_nautobot_url,
-               token=anro_ktranslate_nautobot_token,
-               api_filter=anro_ktranslate_instance.nautobot_filter,
-               validate_certs=true) }}
+- name: NAUTOBOT | Validate filter and connection settings
+  ansible.builtin.assert:
+    that:
+      - anro_ktranslate_instance.nautobot_filter is string
+      - anro_ktranslate_instance.nautobot_filter | trim is match('^(?:[A-Za-z0-9_]+=[^\s]+(?:\s+[A-Za-z0-9_]+=[^\s]+)*)?$')
+      - anro_ktranslate_nautobot_url is match('^https?://[^/?#@\s]+(?:/[^?#\s]*)?$')
+      - anro_ktranslate_nautobot_token | length > 0
+    fail_msg: Nautobot requires an HTTP(S) base URL, token and whitespace-separated key=value filters.
   no_log: true
+
+- name: NAUTOBOT | Initialize instance query
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_records: []
+    anro_ktranslate_nautobot_seen_urls: []
+    anro_ktranslate_nautobot_query_parts: []
+
+# Encode values independently so reserved characters cannot inject filters.
+- name: NAUTOBOT | Encode instance filters
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_query_parts: >-
+      {{ anro_ktranslate_nautobot_query_parts +
+         [item.split('=', 1)[0] ~ '=' ~ (item.split('=', 1)[1] | urlencode | replace('/', '%2F'))] }}
+  loop: "{{ anro_ktranslate_instance.nautobot_filter.split() }}"
+  no_log: true
+
+- name: NAUTOBOT | Initialize device endpoint
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_next_url: >-
+      {{ anro_ktranslate_nautobot_url | regex_replace('/+$', '') }}/api/dcim/devices/?{{ anro_ktranslate_nautobot_query_parts | join('&') }}
+
+- name: NAUTOBOT | Retrieve paginated device inventory
+  ansible.builtin.include_tasks: nautobot_page.yml
 
 - name: NAUTOBOT | Normalize retrieved device inventory
   ansible.builtin.include_tasks: nautobot_inventory.yml
