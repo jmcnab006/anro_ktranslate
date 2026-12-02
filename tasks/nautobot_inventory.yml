@@ -1,0 +1,55 @@
+---
+- name: NAUTOBOT | Initialize instance device inventory
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_devices: {}
+
+- name: NAUTOBOT | Select records with primary IPv4 addresses
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_eligible: >-
+      {{ anro_ktranslate_nautobot_records
+         | map(attribute='value') | selectattr('primary_ip4', 'defined')
+         | selectattr('primary_ip4', 'mapping') | list }}
+  no_log: true
+
+- name: NAUTOBOT | Validate device identities
+  ansible.builtin.assert:
+    that:
+      - item.name is string
+      - item.name | length > 0
+      - item.primary_ip4.address is string
+      - item.primary_ip4.address.split('/')[0] is match('^[0-9]+(?:[.][0-9]+){3}$')
+      - item.primary_ip4.address.split('/')[0].split('.') | map('int') | max <= 255
+    fail_msg: Nautobot returned an invalid device identity or primary IPv4 address.
+  loop: "{{ anro_ktranslate_nautobot_eligible }}"
+  no_log: true
+
+- name: NAUTOBOT | Reject duplicate device names
+  ansible.builtin.assert:
+    that:
+      - >-
+        (anro_ktranslate_nautobot_eligible | map(attribute='name') | list | length)
+        == (anro_ktranslate_nautobot_eligible | map(attribute='name') | unique(case_sensitive=true) | list | length)
+    fail_msg: Nautobot device names must be unique within an instance.
+
+- name: NAUTOBOT | Build deterministic device mapping
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_devices: >-
+      {{ anro_ktranslate_nautobot_devices | combine({item.name: {
+           'device_name': item.name,
+           'device_ip': item.primary_ip4.address.split('/')[0]}}) }}
+  loop: "{{ anro_ktranslate_nautobot_eligible | sort(attribute='name', case_sensitive=true) }}"
+  no_log: true
+
+- name: NAUTOBOT | Report inventory selection
+  ansible.builtin.debug:
+    msg: >-
+      {{ anro_ktranslate_instance.name }}: selected {{ anro_ktranslate_nautobot_devices | length }} devices;
+      skipped {{ (anro_ktranslate_nautobot_records | length) - (anro_ktranslate_nautobot_eligible | length) }}
+      without primary IPv4 addresses.
+
+- name: NAUTOBOT | Merge generated inventory beneath existing configuration
+  ansible.builtin.set_fact:
+    anro_ktranslate_effective_snmp_config: >-
+      {{ {'devices': anro_ktranslate_nautobot_devices}
+         | combine(anro_ktranslate_effective_snmp_config, recursive=true, list_merge='replace') }}
+  no_log: true

@@ -1,4 +1,14 @@
 ---
+- name: VALIDATE INSTANCE | Validate Nautobot filter and connection settings
+  ansible.builtin.assert:
+    that:
+      - anro_ktranslate_raw_instance.nautobot_filter is string
+      - anro_ktranslate_nautobot_url is match('^https://[^/?#@\s]+(?:/[^?#\s]*)?$')
+      - anro_ktranslate_nautobot_token | length > 0
+    fail_msg: Nautobot requires a string filter, HTTPS base URL and API token.
+  when: anro_ktranslate_raw_instance.nautobot_filter | default(none) is not none
+  no_log: true
+
 # 'name' is intentionally the complete runtime basename. Requiring the role
 # prefix keeps reconciliation safely scoped without rebuilding names elsewhere.
 - name: VALIDATE INSTANCE | Validate base structure for {{ anro_ktranslate_raw_instance.name | default('UNNAMED') }}

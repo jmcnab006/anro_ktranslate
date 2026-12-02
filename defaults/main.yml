@@ -149,6 +149,10 @@ anro_ktranslate_default_volumes:
 anro_ktranslate_instances: []
 anro_ktranslate_snmp_config: {}
 
+# Controller-side Nautobot lookup is opt-in per effective instance.
+anro_ktranslate_nautobot_url: ""
+anro_ktranslate_nautobot_token: ""
+
 anro_ktranslate_validate_certs: true
 
 # Optional production guardrails. Disabled by default to preserve existing deployments.

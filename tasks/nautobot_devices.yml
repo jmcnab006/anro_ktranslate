@@ -1,0 +1,14 @@
+---
+# Lookup plugins execute on the controller and handle REST pagination.
+- name: NAUTOBOT | Retrieve devices for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.set_fact:
+    anro_ktranslate_nautobot_records: >-
+      {{ query('networktocode.nautobot.lookup', 'devices',
+               api_endpoint=anro_ktranslate_nautobot_url,
+               token=anro_ktranslate_nautobot_token,
+               api_filter=anro_ktranslate_instance.nautobot_filter,
+               validate_certs=true) }}
+  no_log: true
+
+- name: NAUTOBOT | Normalize retrieved device inventory
+  ansible.builtin.include_tasks: nautobot_inventory.yml

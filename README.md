@@ -441,6 +441,53 @@ representations is tracked separately.
 `/etc/ktranslate/snmp.yaml` is reserved by the role and must not also be declared
 under `files`. Generic `files` remain available for additional application files.
 
+## Nautobot device inventory (optional)
+
+Install the collection and its controller-side Python dependency in the same
+Python environment used by Ansible:
+
+```bash
+ansible-galaxy collection install -r collections/requirements.yml
+python -m pip install pynautobot
+```
+
+```yaml
+anro_ktranslate_nautobot_url: https://nautobot.example.com
+anro_ktranslate_nautobot_token: "{{ vault_nautobot_token }}"
+anro_ktranslate_instances:
+  - name: ktranslate-traps-all
+    type: traps
+    nautobot_filter: ""
+  - name: ktranslate-traps-site-a
+    type: traps
+    nautobot_filter: "location=site-a status=Active"
+    config:
+      trap:
+        listen: "0.0.0.0:1162"
+  - name: ktranslate-polling-site-b
+    type: polling
+    nautobot_filter: "location=site-b status=Active"
+```
+
+Omit `nautobot_filter` or set it to `null` to disable lookup. An empty string
+queries all devices. Filter strings follow the collection lookup syntax and
+Nautobot version-specific filter names/values. Filters inherit through instance
+defaults and profiles; a scalar instance filter replaces the inherited filter.
+Use a read-only API token stored in Vault. HTTPS certificate verification is
+mandatory for this integration. No token is mounted into the container.
+
+Nautobot supplies `devices.<name>.device_name` and `device_ip` (primary IPv4
+without prefix length). Devices without primary IPv4 are skipped and counted;
+duplicate eligible names fail. An empty successful result is allowed. Lookup
+failures stop configuration before the active SNMP file is replaced.
+
+Precedence is instance config > URL > baseline > Nautobot. Static device entries
+outside the filter remain included; matching static fields override generated
+fields. Polling still requires appropriate SNMP credentials and profiles. This
+is inventory generation, not SNMP discovery. When Nautobot is enabled, the
+normal YAML serializer is used instead of preserving the raw URL device block.
+Changes are applied on role convergence using existing restart/reload behavior.
+
 ## External files and future configuration renderers
 
 An external file is **not created or modified by this role**. It is an explicit

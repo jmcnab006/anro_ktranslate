@@ -20,6 +20,16 @@ argument_specs:
           - Default Podman image used when an instance does not set image.
           - Pin an explicit version or digest in production.
 
+      anro_ktranslate_nautobot_url:
+        type: str
+        default: ""
+        description: HTTPS Nautobot base URL, without /api/.
+      anro_ktranslate_nautobot_token:
+        type: str
+        default: ""
+        no_log: true
+        description: Read-only Nautobot API token used on the controller.
+
       anro_ktranslate_security_strict:
         type: bool
         default: false
@@ -342,6 +352,13 @@ argument_specs:
               - >-
                 Enable explicitly when overriding the traps profile to use a file sink.
                 The default stdout sink does not require writable runtime storage.
+
+          nautobot_filter:
+            type: raw
+            description:
+              - Omitted or null disables Nautobot; an empty string selects all devices.
+              - Non-empty strings use Nautobot lookup API filter syntax.
+              - Generated devices are merged beneath existing SNMP configuration layers.
 
           url:
             type: str

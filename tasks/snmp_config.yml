@@ -84,6 +84,12 @@
           )
       }}
 
+# Nautobot supplies minimal device identity; existing configuration wins so
+# polling credentials and profiles remain controlled by the operator.
+- name: SNMP CONFIG | Resolve Nautobot inventory for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.include_tasks: nautobot_devices.yml
+  when: anro_ktranslate_instance.nautobot_filter | default(none) is not none
+
 # Validate both the merged mapping and its YAML representation before the
 # existing managed-file lifecycle can replace the active configuration.
 - name: SNMP CONFIG | Validate merged configuration for {{ anro_ktranslate_instance.name }}
@@ -144,6 +150,7 @@
     anro_ktranslate_preserve_source_devices: >-
       {{
         anro_ktranslate_instance.url is defined
+        and (anro_ktranslate_instance.nautobot_filter | default(none) is none)
         and (anro_ktranslate_source_devices_block | default('') | length > 0)
         and (
           anro_ktranslate_remote_snmp_config.devices | default({})

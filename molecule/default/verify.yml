@@ -47,3 +47,6 @@
 
 - name: FUNCTIONAL | Import verify integration playbook
   ansible.builtin.import_playbook: verify_functional.yml
+
+- name: NAUTOBOT | Verify inventory normalization
+  ansible.builtin.import_playbook: verify_nautobot.yml
