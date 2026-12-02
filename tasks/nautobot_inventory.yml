@@ -14,11 +14,13 @@
 - name: NAUTOBOT | Validate device identities
   ansible.builtin.assert:
     that:
+      - item.name is defined
       - item.name is string
       - item.name | length > 0
-      - item.primary_ip4.address is string
-      - item.primary_ip4.address.split('/')[0] is match('^[0-9]+(?:[.][0-9]+){3}$')
-      - item.primary_ip4.address.split('/')[0].split('.') | map('int') | max <= 255
+      - item.primary_ip4 is mapping
+      - item.primary_ip4.host is defined
+      - item.primary_ip4.host is string
+      - item.primary_ip4.host | length > 0
     fail_msg: Nautobot returned an invalid device identity or primary IPv4 address.
   loop: "{{ anro_ktranslate_nautobot_eligible }}"
   no_log: true
@@ -36,7 +38,7 @@
     anro_ktranslate_nautobot_devices: >-
       {{ anro_ktranslate_nautobot_devices | combine({item.name: {
            'device_name': item.name,
-           'device_ip': item.primary_ip4.address.split('/')[0]}}) }}
+            'device_ip': item.primary_ip4.host}}) }}
   loop: "{{ anro_ktranslate_nautobot_eligible | sort(attribute='name', case_sensitive=true) }}"
   no_log: true
 

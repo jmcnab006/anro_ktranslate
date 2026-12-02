@@ -27,7 +27,7 @@
 - name: NAUTOBOT | Initialize device endpoint
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_next_url: >-
-      {{ anro_ktranslate_nautobot_url | regex_replace('/+$', '') }}/api/dcim/devices/?{{ anro_ktranslate_nautobot_query_parts | join('&') }}
+      {{ anro_ktranslate_nautobot_url | regex_replace('/+$', '') }}/api/dcim/devices/?depth=1&{{ anro_ktranslate_nautobot_query_parts | join('&') }}
 
 - name: NAUTOBOT | Retrieve paginated device inventory
   ansible.builtin.include_tasks: nautobot_page.yml
