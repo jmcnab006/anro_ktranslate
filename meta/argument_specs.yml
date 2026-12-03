@@ -241,36 +241,11 @@ argument_specs:
               - Mutually exclusive with command after defaults/type-profile normalization.
               - A null value removes the same-named argument inherited from the selected type profile.
 
-          lifecycle:
-            type: dict
-            description:
-              - persistent runs continuously; oneshot is manually triggered; timer schedules finite discovery.
-              - Finite modes require discovery_output and snmp_discovery_on_start.
-              - A timer activates the finite service on its configured schedule.
-            options:
-              mode:
-                type: str
-                choices: [persistent, oneshot, timer]
-              run_on_deploy:
-                type: bool
-                description: Run an enabled one-shot discovery on initial deployment and restart-bound configuration changes.
-              timeout_start_sec:
-                type: int
-                description: Maximum discovery runtime in seconds.
-              timer:
-                type: dict
-                options:
-                  on_boot_sec:
-                    type: str
-                  on_unit_inactive_sec:
-                    type: str
-
           enabled:
             type: bool
             default: true
             description:
-              - Whether the persistent service or scheduled timer is enabled and running.
-              - An enabled one-shot service may be inactive after successful completion.
+              - Whether the persistent service is enabled and running.
 
           image:
             type: str

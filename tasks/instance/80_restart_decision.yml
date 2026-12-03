@@ -19,7 +19,7 @@
         | length > 0
       }}
 
-# URL files use the same lifecycle contract as managed files. Download changes
+# URL files use the same reload policy as managed files. Download changes
 # can therefore request either a container restart or a post-reconcile signal.
 - name: INSTANCE | Determine restart-bound URL file changes for {{ anro_ktranslate_instance.name }}
   ansible.builtin.set_fact:
@@ -53,7 +53,6 @@
         or (anro_ktranslate_obsolete_managed_files.changed | default(false))
         or anro_ktranslate_environment_template.changed
         or anro_ktranslate_unit_template.changed
-        or (anro_ktranslate_discovery_launcher.changed | default(false))
       }}
 
 # A converged run leaves the container untouched. Configuration that cannot be

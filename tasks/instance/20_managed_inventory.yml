@@ -28,7 +28,7 @@
       }}
 
 # Hidden files are intentionally excluded so .external-signal-checksums.yml is
-# lifecycle metadata rather than an application configuration artifact.
+# role metadata rather than an application configuration artifact.
 - name: INSTANCE | Find existing managed files for {{ anro_ktranslate_instance.name }}
   ansible.builtin.find:
     paths: "{{ anro_ktranslate_current_config_dir }}"
@@ -48,7 +48,6 @@
     label: "{{ item.path }}"
   when:
     - (item.path | basename) not in anro_ktranslate_desired_managed_file_names
-    - (item.path | basename) != 'discovery-run.sh'
   register: anro_ktranslate_obsolete_managed_files
 
 # Render only files owned by Ansible. reload=restart preserves the traditional

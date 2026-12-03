@@ -26,6 +26,9 @@ platforms:
 provisioner:
   name: ansible
   inventory:
+    group_vars:
+      all:
+        anro_ktranslate_debug: true
     host_vars:
       ktranslate-ubuntu2404:
         ansible_user: root

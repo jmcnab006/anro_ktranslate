@@ -14,15 +14,8 @@ StartLimitIntervalSec={{ anro_ktranslate_instance.start_limit_interval_sec | def
 StartLimitBurst={{ anro_ktranslate_instance.start_limit_burst | default(anro_ktranslate_default_start_limit_burst) }}
 
 [Service]
-{% if (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'persistent' %}
 Type=simple
 Restart=always
-{% else %}
-Type=oneshot
-RemainAfterExit=no
-Restart=no
-TimeoutStartSec={{ anro_ktranslate_instance.lifecycle.timeout_start_sec | default(1800) | int + 30 }}
-{% endif %}
 RestartSec={{ anro_ktranslate_instance.restart_sec | default(anro_ktranslate_default_restart_sec) }}
 TimeoutStopSec={{ (anro_ktranslate_instance.stop_timeout | default(anro_ktranslate_default_stop_timeout) | int) + 10 }}
 
@@ -31,21 +24,11 @@ TimeoutStopSec={{ (anro_ktranslate_instance.stop_timeout | default(anro_ktransla
 # The leading '-' makes an already absent container non-fatal.
 ExecStartPre=-{{ anro_ktranslate_podman_binary }} rm --force {{ anro_ktranslate_instance.name }}
 
-{% if (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'persistent' %}
 ExecStart={% include 'ktranslate.run.j2' %}
-{% else %}
-# The launcher requires both a discovery completion marker and a fresh output.
-ExecStart={{ anro_ktranslate_config_dir }}/{{ anro_ktranslate_instance.name }}/discovery-run.sh
-{% endif %}
 
-{% if (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'persistent' %}
-# Finite discovery launchers already stop their containers on exit.
 ExecStop={{ anro_ktranslate_podman_binary }} stop --ignore --time={{ anro_ktranslate_instance.stop_timeout | default(anro_ktranslate_default_stop_timeout) }} {{ anro_ktranslate_instance.name }}
-{% endif %}
 # Fallback cleanup must tolerate containers removed by Podman --rm.
 ExecStopPost={{ anro_ktranslate_podman_binary }} rm --force --ignore {{ anro_ktranslate_instance.name }}
 
 [Install]
-{% if (anro_ktranslate_instance.lifecycle.mode | default("persistent")) == "persistent" %}
 WantedBy=multi-user.target
-{% endif %}

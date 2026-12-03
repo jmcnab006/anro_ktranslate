@@ -42,39 +42,31 @@
               The role failed for an unexpected reason:
               {{ ansible_failed_result.msg | default('Unknown failure') }}
 
-- name: LIFECYCLE | Verify generated discovery units
+- name: DEPLOYMENT | Verify persistent service and legacy cleanup
   hosts: ktranslate-ubuntu2404
   become: true
   gather_facts: false
   tasks:
-    - name: LIFECYCLE | Validate rendered discovery launcher Bash syntax
-      ansible.builtin.command:
-        argv:
-          - /bin/bash
-          - -n
-          - /etc/ktranslate/ktranslate-lifecycle-test/discovery-run.sh
-      changed_when: false
-
-    - name: LIFECYCLE | Read discovery service
+    - name: DEPLOYMENT | Read generated service
       ansible.builtin.slurp:
         src: /etc/systemd/system/ktranslate-lifecycle-test.service
       register: anro_ktranslate_test_service
 
-    - name: LIFECYCLE | Read discovery timer
-      ansible.builtin.slurp:
-        src: /etc/systemd/system/ktranslate-lifecycle-test.timer
+    - name: DEPLOYMENT | Check legacy timer
+      ansible.builtin.stat:
+        path: /etc/systemd/system/ktranslate-lifecycle-test.timer
       register: anro_ktranslate_test_timer
 
-    - name: LIFECYCLE | Assert finite execution and schedule
+    - name: DEPLOYMENT | Check legacy launcher
+      ansible.builtin.stat:
+        path: /etc/ktranslate/ktranslate-lifecycle-test/discovery-run.sh
+      register: anro_ktranslate_test_launcher
+
+    - name: DEPLOYMENT | Assert persistent unit and legacy artifacts absent
       ansible.builtin.assert:
         that:
-          - "'Type=oneshot' in (anro_ktranslate_test_service.content | b64decode)"
-          - "'Restart=no' in (anro_ktranslate_test_service.content | b64decode)"
-          - "'discovery-run.sh' in (anro_ktranslate_test_service.content | b64decode)"
-          - "'OnBootSec=3min' in (anro_ktranslate_test_timer.content | b64decode)"
-          - "'OnUnitInactiveSec=2h' in (anro_ktranslate_test_timer.content | b64decode)"
-
-# Verification runs after idempotence, so transition tests can safely mutate
-# the fixture without invalidating Molecule's convergence idempotence check.
-- name: VERIFY | Import verify lifecycle
-  ansible.builtin.import_playbook: verify_lifecycle.yml
+          - "'Type=simple' in (anro_ktranslate_test_service.content | b64decode)"
+          - "'Restart=always' in (anro_ktranslate_test_service.content | b64decode)"
+          - "'discovery-run.sh' not in (anro_ktranslate_test_service.content | b64decode)"
+          - not anro_ktranslate_test_timer.stat.exists
+          - not anro_ktranslate_test_launcher.stat.exists

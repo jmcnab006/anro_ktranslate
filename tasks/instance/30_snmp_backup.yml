@@ -18,4 +18,4 @@
     - >-
       anro_ktranslate_previous_snmp_stat.stat.checksum
       != (anro_ktranslate_rendered_snmp_config | hash('sha1'))
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"

@@ -21,6 +21,10 @@ platforms:
       - /tmp
 provisioner:
   name: ansible
+  inventory:
+    group_vars:
+      all:
+        anro_ktranslate_debug: true
 
 verifier:
   name: ansible

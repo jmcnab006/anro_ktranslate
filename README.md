@@ -700,6 +700,11 @@ to deploy declared desired state rather than making autonomous scaling decisions
 
 ## Security
 
+- `anro_ktranslate_debug` defaults to `false`. Enabling it disables task-level
+  secret masking for debug-controlled tasks and can expose credentials in logs.
+  Enable it only in trusted test environments. Explicit managed-file `no_log`
+  settings and argument-spec token masking remain independent.
+
 - Podman environment files are mode `0600` under a root-only directory.
 - Managed file modes are explicit and default to `0640`.
 - Use `no_log: true` for managed file content that contains secrets.
