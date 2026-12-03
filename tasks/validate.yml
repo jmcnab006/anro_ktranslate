@@ -76,11 +76,18 @@
   ansible.builtin.set_fact:
     anro_ktranslate_host_listeners: []
 
+- name: VALIDATE | Initialize normalized instances
+  ansible.builtin.set_fact:
+    anro_ktranslate_normalized_instances: []
+
 # Raw instances are normalized before detailed validation so values inherited
 # from profiles receive the same validation as values written on the instance.
 - name: VALIDATE | Validate ktranslate instance definitions
   ansible.builtin.include_tasks: validate_effective_instance.yml
-  loop: "{{ anro_ktranslate_instances }}"
+  loop: >-
+    {{ (anro_ktranslate_instances | rejectattr('type', 'defined') | list)
+       + (anro_ktranslate_instances | selectattr('type', 'defined') | rejectattr('type', 'equalto', 'discovery') | list)
+       + (anro_ktranslate_instances | selectattr('type', 'defined') | selectattr('type', 'equalto', 'discovery') | list) }}
   loop_control:
     loop_var: anro_ktranslate_raw_instance
     label: >-
