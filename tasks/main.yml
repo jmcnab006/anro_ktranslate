@@ -18,15 +18,11 @@
   ansible.builtin.import_tasks: reconcile.yml
   when: anro_ktranslate_reconcile | bool
 
-# Normalize each raw declaration before deployment processing. A non-empty type
-# selects the same-named profile; an omitted/null/empty type uses global and
-# instance configuration only.
-- name: MAIN | Normalize and configure desired ktranslate instances
+# Deploy the validated mappings, retaining discovery-last ordering. Untyped
+# declarations are grouped separately during validation to preserve deployment ordering.
+- name: MAIN | Configure validated ktranslate instances
   ansible.builtin.include_tasks: configure_instance.yml
-  loop: >-
-    {{ (anro_ktranslate_instances | rejectattr('type', 'defined') | list)
-       + (anro_ktranslate_instances | selectattr('type', 'defined') | rejectattr('type', 'equalto', 'discovery') | list)
-       + (anro_ktranslate_instances | selectattr('type', 'defined') | selectattr('type', 'equalto', 'discovery') | list) }}
+  loop: "{{ anro_ktranslate_normalized_instances }}"
   loop_control:
-    loop_var: anro_ktranslate_raw_instance
-    label: "{{ anro_ktranslate_raw_instance.type | default('untyped', true) }}/{{ anro_ktranslate_raw_instance.name }}"
+    loop_var: anro_ktranslate_normalized_instance
+    label: "{{ anro_ktranslate_normalized_instance.type | default('untyped', true) }}/{{ anro_ktranslate_normalized_instance.name }}"

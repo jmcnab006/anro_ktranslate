@@ -14,7 +14,7 @@
       selects unknown type '{{ anro_ktranslate_raw_instance.type | default('UNDEFINED') }}'.
       Non-empty types must match a key in anro_ktranslate_profiles.
 
-# Build the same effective mapping used during configuration. Dictionaries merge
+# Build the effective mapping reused during deployment. Dictionaries merge
 # recursively while lists and scalars from later layers replace earlier values.
 # No profile-to-profile inheritance is performed. files is always normalized to
 # a list and optional type to null so validation and configuration evaluate the
@@ -107,3 +107,9 @@
 #    - anro_ktranslate_validation_instance.enabled | bool
 #    - (anro_ktranslate_validation_instance.network | default(anro_ktranslate_default_network)) == 'host'
 #    - anro_ktranslate_validation_instance.type in ['polling', 'traps']
+
+# Retain only validated instances for deployment.
+- name: VALIDATE EFFECTIVE INSTANCE | Retain validated instance
+  ansible.builtin.set_fact:
+    anro_ktranslate_normalized_instances: "{{ anro_ktranslate_normalized_instances + [anro_ktranslate_validation_instance] }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
