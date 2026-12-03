@@ -9,9 +9,6 @@
   register: anro_ktranslate_environment_template
   no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
-# The unit includes checksums only for restart-bound external files. Signal-bound
-# files must not alter the unit or systemd would restart the container before a
-# live reload can occur.
 - name: INSTANCE | Render systemd unit for {{ anro_ktranslate_instance.name }}
   ansible.builtin.template:
     src: ktranslate.service.j2

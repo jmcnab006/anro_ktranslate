@@ -1,0 +1,107 @@
+---
+# Compare actual deployed bytes with the last successful activation, not module
+# changed flags. This also retries changes left on disk by a failed converge.
+- name: INSTANCE | Inspect deployed configuration files
+  ansible.builtin.stat:
+    path: >-
+      {{ item.host_path if (item.source | default('managed')) == 'external'
+         else anro_ktranslate_current_config_dir ~ '/' ~ item.name }}
+  loop: "{{ anro_ktranslate_instance.files }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: anro_ktranslate_deployed_file_stats
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Inspect deployed service configuration
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ anro_ktranslate_environment_dir }}/{{ anro_ktranslate_instance.name }}.env"
+    - "{{ anro_ktranslate_systemd_dir }}/{{ anro_ktranslate_instance.name }}.service"
+  register: anro_ktranslate_service_file_stats
+
+- name: INSTANCE | Inspect applied checksum state
+  ansible.builtin.stat:
+    path: "{{ anro_ktranslate_applied_state_file }}"
+  register: anro_ktranslate_applied_state_stat
+
+- name: INSTANCE | Read applied checksum state
+  ansible.builtin.slurp:
+    src: "{{ anro_ktranslate_applied_state_file }}"
+  register: anro_ktranslate_applied_state_slurp
+  when: anro_ktranslate_applied_state_stat.stat.exists
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Initialize deployment checksum state
+  ansible.builtin.set_fact:
+    anro_ktranslate_previous_applied_state: >-
+      {{ (anro_ktranslate_applied_state_slurp.content | b64decode | from_yaml)
+         if anro_ktranslate_applied_state_stat.stat.exists else {} }}
+    anro_ktranslate_current_restart_checksums: {}
+    anro_ktranslate_current_signal_checksums: {}
+    anro_ktranslate_live_reload_signals: []
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Validate applied checksum state
+  ansible.builtin.assert:
+    that:
+      - anro_ktranslate_previous_applied_state is mapping
+      - anro_ktranslate_previous_applied_state.restart | default({}) is mapping
+      - anro_ktranslate_previous_applied_state.signal | default({}) is mapping
+    quiet: true
+
+- name: INSTANCE | Collect restart-bound checksums
+  ansible.builtin.set_fact:
+    anro_ktranslate_current_restart_checksums: >-
+      {{ anro_ktranslate_current_restart_checksums
+         | combine({item.item.destination: [item.stat.checksum, item.stat.mode, item.stat.uid, item.stat.gid]}) }}
+  loop: "{{ anro_ktranslate_deployed_file_stats.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: (item.item.reload | default('restart')) == 'restart'
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Collect signal-bound checksums
+  ansible.builtin.set_fact:
+    anro_ktranslate_current_signal_checksums: >-
+      {{ anro_ktranslate_current_signal_checksums
+         | combine({item.item.destination: {'checksum': item.stat.checksum,
+                    'signal': item.item.reload_signal | default('USR2'),
+                    'identity': [item.stat.inode, item.stat.mode, item.stat.uid, item.stat.gid]}}) }}
+  loop: "{{ anro_ktranslate_deployed_file_stats.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: (item.item.reload | default('restart')) == 'signal'
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Determine required restart
+  ansible.builtin.set_fact:
+    anro_ktranslate_instance_restart_required: >-
+      {{ not anro_ktranslate_applied_state_stat.stat.exists
+         or anro_ktranslate_current_restart_checksums != (anro_ktranslate_previous_applied_state.restart | default({}))
+         or (anro_ktranslate_service_file_stats.results | map(attribute='stat.checksum') | list)
+            != (anro_ktranslate_previous_applied_state.service | default([]))
+         or anro_ktranslate_environment_template.changed
+         or anro_ktranslate_unit_template.changed
+         or anro_ktranslate_obsolete_managed_files.changed }}
+
+# Atomic replacement changes the inode behind a file bind mount. A signal
+# cannot make the existing mount follow the new host pathname; restart instead.
+- name: INSTANCE | Require restart for replaced signal-bound files
+  ansible.builtin.set_fact:
+    anro_ktranslate_instance_restart_required: true
+  loop: "{{ anro_ktranslate_current_signal_checksums | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.value.identity != (anro_ktranslate_previous_applied_state.signal | default({})).get(item.key, {}).get('identity')
+
+- name: INSTANCE | Collect required live reload signals
+  ansible.builtin.set_fact:
+    anro_ktranslate_live_reload_signals: "{{ (anro_ktranslate_live_reload_signals + [item.value.signal]) | unique | list }}"
+  loop: "{{ anro_ktranslate_current_signal_checksums | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - not anro_ktranslate_instance_restart_required | bool
+    - item.value != (anro_ktranslate_previous_applied_state.signal | default({})).get(item.key)

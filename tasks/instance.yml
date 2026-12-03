@@ -1,29 +1,21 @@
 ---
-# Ensure the image is available before changing service files or stopping a container.
-- name: INSTANCE | Ensure image availability for {{ anro_ktranslate_instance.name }}
+- name: INSTANCE | Ensure image availability
   ansible.builtin.include_tasks: instance/05_image.yml
   when: anro_ktranslate_instance.enabled | bool
 
-# Preserve deployment order; included files share instance variables.
-- name: INSTANCE | Paths for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/10_paths.yml
-- name: INSTANCE | Managed inventory for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/20_managed_inventory.yml
-- name: INSTANCE | Snmp backup for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/30_snmp_backup.yml
-- name: INSTANCE | Managed files for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/40_managed_files.yml
-- name: INSTANCE | Url files for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/50_url_files.yml
-- name: INSTANCE | External files for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/60_external_files.yml
-- name: INSTANCE | Service files for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/70_service_files.yml
-- name: INSTANCE | Restart decision for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/80_restart_decision.yml
-- name: INSTANCE | Activation for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/90_activation.yml
-- name: INSTANCE | Reload for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/100_reload.yml
-- name: INSTANCE | Checksum state for {{ anro_ktranslate_instance.name }}
-  ansible.builtin.include_tasks: instance/110_checksum_state.yml
+- name: INSTANCE | Prepare and validate configuration
+  ansible.builtin.include_tasks: instance/10_prepare.yml
+
+- name: INSTANCE | Deploy configuration files
+  ansible.builtin.include_tasks: instance/20_configuration.yml
+
+- name: INSTANCE | Render service files
+  ansible.builtin.include_tasks: instance/30_service.yml
+
+- name: INSTANCE | Determine unapplied configuration changes
+  ansible.builtin.include_tasks: instance/40_applied_state.yml
+  when: not ansible_check_mode
+
+- name: INSTANCE | Activate and record configuration
+  ansible.builtin.include_tasks: instance/50_activation.yml
+  when: not ansible_check_mode

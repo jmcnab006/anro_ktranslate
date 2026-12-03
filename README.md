@@ -504,16 +504,16 @@ anro_ktranslate_instances:
 The external host file must exist when this role converges. Failing early is
 intentional: otherwise Podman would fail later with an invalid bind mount.
 
-By default, the role records the external file checksum in a comment in the
-generated unit. If the external file changes before a later Ansible run, the
-unit changes and the service is restarted.
+The role records checksums for managed, URL, external, environment and unit
+files in `.applied-checksums.yml` (root-only). State is committed only after
+successful service activation and signal delivery. Failed actions are retried
+on the next converge even when the files already match the desired content.
+The first enabled converge after upgrading restarts the service once to establish
+applied state and removes the legacy external checksum file.
 
-For dynamic device inventory, set `reload: signal`. Signal-bound external files
-are deliberately excluded from the systemd checksum comments. The role stores
-their last successfully applied checksums in a root-only state file under the
-instance configuration directory. On a later converge, a changed checksum sends
-the configured signal without replacing the container. State is persisted only
-after the reload succeeds so a failed signal is retried on the next run.
+For dynamic device inventory, `reload: signal` sends the configured signal for
+in-place content changes. Atomic replacement of a bind-mounted file changes its
+inode, so the role restarts the container instead to mount the new file.
 
 A renderer that updates an external file between Ansible runs may also send the
 same signal immediately; otherwise the role detects and reloads it on the next
@@ -588,9 +588,9 @@ is not documented, or any file where signal safety is uncertain.
 | Change | Result |
 | --- | --- |
 | Managed file with `reload: restart` changes | Container restart |
-| External file with `reload: restart` checksum changes | Unit changes; container restart |
-| Managed file with `reload: signal` changes | Signal running container |
-| External file with `reload: signal` checksum changes | Signal running container |
+| External file with `reload: restart` checksum changes | Container restart |
+| Managed file with `reload: signal` changes | Signal running container if inode unchanged; otherwise restart |
+| External file with `reload: signal` checksum changes | Signal running container if inode unchanged; otherwise restart |
 | Managed file is removed from desired state | Container restart |
 | Environment or systemd runtime changes | Container restart |
 | First deployment | Container starts with current files; no redundant signal |

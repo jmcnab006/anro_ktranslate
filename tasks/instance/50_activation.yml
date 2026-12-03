@@ -5,7 +5,12 @@
       ansible.builtin.systemd_service:
         name: "{{ anro_ktranslate_instance.name }}.service"
         enabled: "{{ anro_ktranslate_instance.enabled | bool }}"
-        daemon_reload: "{{ anro_ktranslate_unit_template.changed or anro_ktranslate_removed_timer.changed }}"
+        daemon_reload: >-
+          {{
+            (anro_ktranslate_instance.enabled | bool and anro_ktranslate_instance_restart_required)
+            or anro_ktranslate_unit_template.changed
+            or anro_ktranslate_removed_timer.changed
+          }}
         state: >-
           {{ 'restarted' if (anro_ktranslate_instance.enabled | bool and anro_ktranslate_instance_restart_required)
              else ('started' if anro_ktranslate_instance.enabled | bool else 'stopped') }}
@@ -62,6 +67,38 @@
       ansible.builtin.fail:
         msg: "Activation failed for {{ anro_ktranslate_instance.name }}; previous SNMP configuration restored when available."
 
-# Collect signals required by changed managed files. ktranslate's supported SNMP
-# device reload uses USR2, while reload_signal remains configurable for future
-# workloads that expose a different signal-based reload contract.
+# Activation already verified that the container is running. Failed signals
+# leave applied state untouched so the next converge retries them.
+- name: INSTANCE | Reload changed dynamic files
+  ansible.builtin.command:
+    argv:
+      - "{{ anro_ktranslate_podman_binary }}"
+      - kill
+      - --signal
+      - "{{ item }}"
+      - "{{ anro_ktranslate_instance.name }}"
+  loop: "{{ anro_ktranslate_live_reload_signals }}"
+  changed_when: true
+  when:
+    - anro_ktranslate_instance.enabled | bool
+    - not anro_ktranslate_instance_restart_required | bool
+
+- name: INSTANCE | Persist successfully applied checksums
+  ansible.builtin.copy:
+    dest: "{{ anro_ktranslate_applied_state_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+    content: >-
+      {{ {'restart': anro_ktranslate_current_restart_checksums,
+          'signal': anro_ktranslate_current_signal_checksums,
+          'service': anro_ktranslate_service_file_stats.results | map(attribute='stat.checksum') | list}
+         | to_nice_yaml(indent=2, sort_keys=true) }}
+  when: anro_ktranslate_instance.enabled | bool
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Remove superseded external checksum state
+  ansible.builtin.file:
+    path: "{{ anro_ktranslate_current_config_dir }}/.external-signal-checksums.yml"
+    state: absent
+  when: anro_ktranslate_instance.enabled | bool

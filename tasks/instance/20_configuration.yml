@@ -1,0 +1,90 @@
+---
+- name: INSTANCE | Inspect previous active SNMP configuration
+  ansible.builtin.stat:
+    path: "{{ anro_ktranslate_current_config_dir }}/snmp.yaml"
+  register: anro_ktranslate_previous_snmp_stat
+
+- name: INSTANCE | Back up previous active SNMP configuration
+  ansible.builtin.copy:
+    src: "{{ anro_ktranslate_current_config_dir }}/snmp.yaml"
+    dest: "{{ anro_ktranslate_current_config_dir }}/.snmp-rollback.yaml"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  # Preserve the rollback snapshot on converged runs.
+  when:
+    - anro_ktranslate_previous_snmp_stat.stat.exists
+    - >-
+      anro_ktranslate_previous_snmp_stat.stat.checksum
+      != (anro_ktranslate_rendered_snmp_config | hash('sha1'))
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+- name: INSTANCE | Render managed files for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.copy:
+    dest: "{{ anro_ktranslate_current_config_dir }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode | default('0640') }}"
+    content: >-
+      {{
+        item.content
+        if (item.format | default('raw')) == 'raw'
+        else (
+          item.content | to_nice_json(indent=2)
+          if (item.format | default('raw')) == 'json'
+          else item.content | to_nice_yaml(indent=2, sort_keys=false)
+        )
+      }}
+  loop: "{{ anro_ktranslate_instance.files }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (item.source | default('managed')) == 'managed'
+  no_log: "{{ item.no_log | default(false) | bool }}"
+
+# Promotion occurs only after every URL download succeeds. copy compares staged
+# and active bytes, providing deterministic changed state for restart/signal
+# classification while preserving the active file on download failure.
+- name: INSTANCE | Promote downloaded URL files for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.copy:
+    src: "{{ anro_ktranslate_current_config_dir }}/.downloads/{{ item.name }}"
+    dest: "{{ anro_ktranslate_current_config_dir }}/{{ item.name }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "{{ item.mode | default('0640') }}"
+  loop: "{{ anro_ktranslate_instance.files }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (item.source | default('managed')) == 'url'
+  no_log: "{{ item.no_log | default(false) | bool }}"
+
+- name: INSTANCE | Build desired managed file list
+  ansible.builtin.set_fact:
+    anro_ktranslate_desired_managed_file_names: >-
+      {{ anro_ktranslate_instance.files
+         | map(attribute='name') | list
+         | difference(anro_ktranslate_instance.files
+           | selectattr('source', 'defined') | selectattr('source', 'equalto', 'external')
+           | map(attribute='name') | list) }}
+
+- name: INSTANCE | Find existing managed files for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.find:
+    paths: "{{ anro_ktranslate_current_config_dir }}"
+    file_type: file
+    recurse: false
+    hidden: false
+  register: anro_ktranslate_existing_managed_files
+
+# Removing a previously mounted managed file changes container mount topology.
+# Treat this as restart-bound even if the removed file used signal reloads.
+- name: INSTANCE | Remove obsolete managed files for {{ anro_ktranslate_instance.name }}
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ anro_ktranslate_existing_managed_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - (item.path | basename) not in anro_ktranslate_desired_managed_file_names
+  register: anro_ktranslate_obsolete_managed_files
