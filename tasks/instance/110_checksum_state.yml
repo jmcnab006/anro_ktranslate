@@ -6,4 +6,4 @@
     group: root
     mode: "0600"
     content: "{{ anro_ktranslate_current_external_signal_checksums | to_nice_yaml(indent=2, sort_keys=true) }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"

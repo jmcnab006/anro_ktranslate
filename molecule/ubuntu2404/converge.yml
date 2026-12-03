@@ -10,7 +10,7 @@
   roles:
     - role: anro_ktranslate
 
-- name: LIFECYCLE | Render disabled discovery timer fixture
+- name: DEPLOYMENT | Render disabled discovery service fixture
   hosts: ktranslate-ubuntu2404
   become: true
   gather_facts: true
@@ -21,12 +21,6 @@
     anro_ktranslate_instances:
       - name: ktranslate-lifecycle-test
         type: discovery
-        enabled: true
-        lifecycle:
-          mode: timer
-          timeout_start_sec: 120
-          timer:
-            on_boot_sec: "3min"
-            on_unit_inactive_sec: "2h"
+        enabled: false
   roles:
     - role: anro_ktranslate

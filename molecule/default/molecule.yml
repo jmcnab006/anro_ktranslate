@@ -36,6 +36,9 @@ provisioner:
     converge: converge.yml
     cleanup: cleanup.yml
   inventory:
+    group_vars:
+      all:
+        anro_ktranslate_debug: true
     host_vars:
       ktranslate-rocky9:
         ansible_user: root

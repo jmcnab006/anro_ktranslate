@@ -106,7 +106,7 @@
       - item | length > 0
     quiet: true
   loop: "{{ anro_ktranslate_snmp_validator_argv }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: VALIDATE | Require runtime ownership for writable instances
   ansible.builtin.assert:

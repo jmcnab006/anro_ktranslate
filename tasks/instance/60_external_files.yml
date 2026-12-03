@@ -39,7 +39,7 @@
     src: "{{ anro_ktranslate_external_signal_state_file }}"
   register: anro_ktranslate_external_signal_state_slurp
   when: anro_ktranslate_external_signal_state_stat.stat.exists
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 # Decode state into a mapping keyed by host path. The file contains checksums
 # only, but no_log avoids exposing internal filesystem inventory unnecessarily.
@@ -52,7 +52,7 @@
         else {}
       }}
     anro_ktranslate_current_external_signal_checksums: {}
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 # Build current checksum state only for external files configured for live signal
 # reload. Restart-bound external checksums remain represented in the unit file.
@@ -69,7 +69,7 @@
   when:
     - not (item.skipped | default(false) | bool)
     - (item.item.reload | default('restart')) == 'signal'
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 # Environment files always exist, including for an empty environment, which
 # keeps the generated Podman invocation stable and protects environment secrets

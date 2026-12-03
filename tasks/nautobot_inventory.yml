@@ -9,7 +9,7 @@
       {{ anro_ktranslate_nautobot_records
          | selectattr('primary_ip4', 'defined')
          | selectattr('primary_ip4', 'mapping') | list }}
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Validate device identities
   ansible.builtin.assert:
@@ -23,7 +23,7 @@
       - item.primary_ip4.host | length > 0
     fail_msg: Nautobot returned an invalid device identity or primary IPv4 address.
   loop: "{{ anro_ktranslate_nautobot_eligible }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Reject duplicate device names
   ansible.builtin.assert:
@@ -40,7 +40,7 @@
            'device_name': item.name,
             'device_ip': item.primary_ip4.host}}) }}
   loop: "{{ anro_ktranslate_nautobot_eligible | sort(attribute='name', case_sensitive=true) }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Report inventory selection
   ansible.builtin.debug:
@@ -54,4 +54,4 @@
     anro_ktranslate_effective_snmp_config: >-
       {{ {'devices': anro_ktranslate_nautobot_devices}
          | combine(anro_ktranslate_effective_snmp_config, recursive=true, list_merge='replace') }}
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"

@@ -1,92 +1,15 @@
 ---
 - name: INSTANCE | Activate configuration with rollback on failure
   block:
-    # Timers own scheduled starts; a completed one-shot is not expected to
-    # leave a running container for Podman inspect.
     - name: INSTANCE | Manage persistent service state
       ansible.builtin.systemd_service:
         name: "{{ anro_ktranslate_instance.name }}.service"
         enabled: "{{ anro_ktranslate_instance.enabled | bool }}"
-        daemon_reload: "{{ anro_ktranslate_unit_template.changed or (anro_ktranslate_removed_timer.changed | default(false)) }}"
+        daemon_reload: "{{ anro_ktranslate_unit_template.changed or anro_ktranslate_removed_timer.changed }}"
         state: >-
           {{ 'restarted' if (anro_ktranslate_instance.enabled | bool and anro_ktranslate_instance_restart_required)
              else ('started' if anro_ktranslate_instance.enabled | bool else 'stopped') }}
-      when: (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'persistent'
 
-    - name: INSTANCE | Disable finite discovery service on lifecycle transition
-      ansible.builtin.systemd_service:
-        name: "{{ anro_ktranslate_instance.name }}.service"
-        enabled: false
-        daemon_reload: true
-      when:
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) != 'persistent'
-        - anro_ktranslate_unit_template.changed | bool
-
-    - name: INSTANCE | Manage scheduled discovery timer
-      ansible.builtin.systemd_service:
-        name: "{{ anro_ktranslate_instance.name }}.timer"
-        enabled: "{{ anro_ktranslate_instance.enabled | bool }}"
-        state: "{{ 'started' if anro_ktranslate_instance.enabled | bool else 'stopped' }}"
-        daemon_reload: >-
-          {{
-            anro_ktranslate_timer_template.changed | default(false)
-            or anro_ktranslate_unit_template.changed | default(false)
-          }}
-      when:
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'timer'
-
-    - name: INSTANCE | Stop disabled finite discovery service
-      ansible.builtin.systemd_service:
-        name: "{{ anro_ktranslate_instance.name }}.service"
-        enabled: false
-        state: stopped
-        daemon_reload: "{{ anro_ktranslate_unit_template.changed }}"
-      when:
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) != 'persistent'
-        - not (anro_ktranslate_instance.enabled | bool)
-
-    # A completed oneshot is inactive, so `state: started` on every converge
-    # would rerun discovery. Record a successful deployment instead.
-    - name: INSTANCE | Check successful one-shot deployment marker
-      ansible.builtin.stat:
-        path: "{{ anro_ktranslate_current_config_dir }}/.discovery-deployed"
-      register: anro_ktranslate_discovery_deployed
-      when:
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'oneshot'
-        - anro_ktranslate_instance.lifecycle.run_on_deploy | default(false) | bool
-        - anro_ktranslate_instance.enabled | bool
-
-    - name: INSTANCE | Run one-shot discovery after deployment changes
-      ansible.builtin.systemd_service:
-        name: "{{ anro_ktranslate_instance.name }}.service"
-        state: started
-        daemon_reload: true
-      when:
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'oneshot'
-        - anro_ktranslate_instance.lifecycle.run_on_deploy | default(false) | bool
-        - anro_ktranslate_instance.enabled | bool
-        - >-
-          not (anro_ktranslate_discovery_deployed.stat.exists | default(false))
-          or anro_ktranslate_instance_restart_required | bool
-
-    # Only commit the marker after systemd reports successful completion.
-    - name: INSTANCE | Record successful one-shot deployment
-      ansible.builtin.copy:
-        content: "deployed\n"
-        dest: "{{ anro_ktranslate_current_config_dir }}/.discovery-deployed"
-        owner: root
-        group: root
-        mode: "0644"
-      when:
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'oneshot'
-        - anro_ktranslate_instance.lifecycle.run_on_deploy | default(false) | bool
-        - anro_ktranslate_instance.enabled | bool
-        - >-
-          not (anro_ktranslate_discovery_deployed.stat.exists | default(false))
-          or anro_ktranslate_instance_restart_required | bool
-
-    # Manual one-shot jobs are intentionally not launched by every converge.
-    # Operators run them with systemctl start after deployment.
     - name: INSTANCE | Verify persistent container is running after activation
       ansible.builtin.command:
         argv:
@@ -102,7 +25,6 @@
       delay: "{{ anro_ktranslate_activation_delay }}"
       when:
         - anro_ktranslate_instance.enabled | bool
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'persistent'
   rescue:
     # A previous configuration does not imply a current rollback snapshot.
     - name: INSTANCE | Inspect SNMP rollback snapshot
@@ -126,7 +48,7 @@
         - >-
           anro_ktranslate_snmp_rollback_stat.stat.checksum
           == anro_ktranslate_previous_snmp_stat.stat.checksum
-      no_log: true
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
     - name: INSTANCE | Restart service with restored configuration
       ansible.builtin.systemd_service:
@@ -135,7 +57,6 @@
       when:
         - anro_ktranslate_snmp_rollback_restore is changed
         - anro_ktranslate_instance.enabled | bool
-        - (anro_ktranslate_instance.lifecycle.mode | default('persistent')) == 'persistent'
 
     - name: INSTANCE | Fail deployment after rollback
       ansible.builtin.fail:

@@ -62,7 +62,7 @@
     label: "{{ item.key }}"
   when: item.value is not none
 
-# Materialize the command consumed by the existing generic lifecycle. Raw
+# Materialize the command consumed by the generic instance deployment. Raw
 # command wins only when explicitly present; otherwise keyed arguments render to
 # -key=value. Instances using neither surface retain the legacy default command.
 - name: CONFIGURE INSTANCE | Select effective command for {{ anro_ktranslate_raw_instance.name }}
@@ -86,8 +86,8 @@
           )
       }}
 
-# instance.yml remains the single workload-agnostic lifecycle implementation.
+# instance.yml remains the single workload-agnostic deployment implementation.
 # Normalization stops here so polling, discovery, traps, and future types do not
 # grow separate Ansible execution paths.
-- name: CONFIGURE INSTANCE | Apply lifecycle for {{ anro_ktranslate_raw_instance.name }}
+- name: CONFIGURE INSTANCE | Deploy instance {{ anro_ktranslate_raw_instance.name }}
   ansible.builtin.include_tasks: instance.yml

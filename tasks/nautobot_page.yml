@@ -32,7 +32,7 @@
   register: anro_ktranslate_nautobot_page
   changed_when: false
   check_mode: false
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Validate API response
   ansible.builtin.assert:
@@ -43,13 +43,13 @@
       - anro_ktranslate_nautobot_page.json.results is not mapping
       - anro_ktranslate_nautobot_page.json.next is none or anro_ktranslate_nautobot_page.json.next is string
     fail_msg: Nautobot returned an invalid paginated device response.
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Accumulate device records
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_records: "{{ anro_ktranslate_nautobot_records + anro_ktranslate_nautobot_page.json.results }}"
     anro_ktranslate_nautobot_next_url: "{{ anro_ktranslate_nautobot_page.json.next | default('', true) }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Retrieve next page
   ansible.builtin.include_tasks: nautobot_page.yml

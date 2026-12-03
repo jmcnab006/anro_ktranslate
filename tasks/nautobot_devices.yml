@@ -7,7 +7,7 @@
       - anro_ktranslate_nautobot_url is match('^https?://[^/?#@\s]+(?:/[^?#\s]*)?$')
       - anro_ktranslate_nautobot_token | length > 0
     fail_msg: Nautobot requires an HTTP(S) base URL, token and whitespace-separated key=value filters.
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Initialize instance query
   ansible.builtin.set_fact:
@@ -22,7 +22,7 @@
       {{ anro_ktranslate_nautobot_query_parts +
          [item.split('=', 1)[0] ~ '=' ~ (item.split('=', 1)[1] | urlencode | replace('/', '%2F'))] }}
   loop: "{{ anro_ktranslate_instance.nautobot_filter.split() }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: NAUTOBOT | Initialize device endpoint
   ansible.builtin.set_fact:

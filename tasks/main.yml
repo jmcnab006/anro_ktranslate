@@ -18,7 +18,7 @@
   ansible.builtin.import_tasks: reconcile.yml
   when: anro_ktranslate_reconcile | bool
 
-# Normalize each raw declaration before lifecycle processing. A non-empty type
+# Normalize each raw declaration before deployment processing. A non-empty type
 # selects the same-named profile; an omitted/null/empty type uses global and
 # instance configuration only.
 - name: MAIN | Normalize and configure desired ktranslate instances

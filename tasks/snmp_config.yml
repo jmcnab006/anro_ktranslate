@@ -18,14 +18,14 @@
     mode: "0600"
     force: true
     validate_certs: "{{ anro_ktranslate_validate_certs | default(true) | bool }}"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_instance.url is defined
 
 - name: SNMP CONFIG | Read remote configuration for {{ anro_ktranslate_instance.name }}
   ansible.builtin.slurp:
     src: "{{ anro_ktranslate_current_config_dir }}/.snmp-source.yaml"
   register: anro_ktranslate_remote_snmp_slurp
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_instance.url is defined
 
 # JSON is valid YAML. Parse the staged source before touching the active file.
@@ -38,7 +38,7 @@
       ansible.builtin.set_fact:
         anro_ktranslate_remote_snmp_config: >-
           {{ anro_ktranslate_remote_snmp_slurp.content | b64decode | from_yaml }}
-      no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
     - name: SNMP CONFIG | Assert downloaded configuration structure for {{ anro_ktranslate_instance.name }}
       ansible.builtin.assert:
@@ -55,7 +55,7 @@
             or anro_ktranslate_remote_snmp_config.trap is none
             or anro_ktranslate_remote_snmp_config.trap is mapping
         fail_msg: Downloaded SNMP configuration has an invalid structure.
-      no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   rescue:
     - name: SNMP CONFIG | Reject invalid downloaded configuration for {{ anro_ktranslate_instance.name }}
       ansible.builtin.fail:
@@ -91,7 +91,7 @@
   when: anro_ktranslate_instance.nautobot_filter | default(none) is not none
 
 # Validate both the merged mapping and its YAML representation before the
-# existing managed-file lifecycle can replace the active configuration.
+# existing managed-file deployment can replace the active configuration.
 - name: SNMP CONFIG | Validate merged configuration for {{ anro_ktranslate_instance.name }}
   ansible.builtin.assert:
     that:
@@ -109,7 +109,7 @@
     fail_msg: >-
       Merged SNMP configuration for {{ anro_ktranslate_instance.name }}
       has an invalid structure.
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 - name: SNMP CONFIG | Validate YAML serialization for {{ anro_ktranslate_instance.name }}
   ansible.builtin.assert:
@@ -123,7 +123,7 @@
     fail_msg: >-
       Merged SNMP configuration for {{ anro_ktranslate_instance.name }}
       failed YAML serialization validation.
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 # The downloaded YAML device block must retain its original scalar representation:
 # a YAML round-trip changes discovery timestamps and has been observed to make
@@ -142,7 +142,7 @@
           | default('', true)
         ) | trim
       }}
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_instance.url is defined
 
 - name: SNMP CONFIG | Select lossless device rendering for {{ anro_ktranslate_instance.name }}
@@ -181,7 +181,7 @@
         )
         | to_nice_yaml(indent=2, sort_keys=false)
       }}
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_preserve_source_devices | bool
 
 - name: SNMP CONFIG | Append preserved devices for {{ anro_ktranslate_instance.name }}
@@ -193,7 +193,7 @@
           anro_ktranslate_source_devices_block | trim
         ] | join('%c' | format(10))
       }}
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_preserve_source_devices | bool
 
 - name: SNMP CONFIG | Render complete configuration for {{ anro_ktranslate_instance.name }}
@@ -203,7 +203,7 @@
         anro_ktranslate_effective_snmp_config
         | to_nice_yaml(indent=2, sort_keys=false)
       }}
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: not (anro_ktranslate_preserve_source_devices | bool)
 
 - name: SNMP CONFIG DEBUG | Diagnose device preservation for {{ anro_ktranslate_instance.name }}
@@ -293,7 +293,7 @@
     fail_msg: >-
       Final rendered SNMP configuration is invalid or lost devices
       for {{ anro_ktranslate_instance.name }}.
-  no_log: "{{ not anro_ktranslate_debug | default(true) | bool }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
 # Validate the exact rendered bytes before promoting them. The external command
 # must accept a file path as its final argument and exit nonzero on rejection.
@@ -304,17 +304,17 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_snmp_validator_argv | length > 0
 
 - name: SNMP CONFIG | Validate candidate with application validator for {{ anro_ktranslate_instance.name }}
   ansible.builtin.command:
     argv: "{{ anro_ktranslate_snmp_validator_argv + [anro_ktranslate_current_config_dir ~ '/.snmp-candidate.yaml'] }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_snmp_validator_argv | length > 0
 
-# Reuse the existing managed-file lifecycle so snmp.yaml gets the same mount,
+# Reuse the existing managed-file deployment so snmp.yaml gets the same mount,
 # restart, live-signal, and stopped-container behavior as other managed files.
 # ktranslate runs as a non-root UID. The active bind-mounted
 # configuration must therefore be world-readable; the staged

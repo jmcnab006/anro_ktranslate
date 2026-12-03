@@ -20,7 +20,7 @@
         anro_ktranslate_nautobot_records:
           - name: router01
             primary_ip4:
-              address: 192.0.2.1/24
+              host: 192.0.2.1
           - name: router02
             primary_ip4: null
 
@@ -45,7 +45,7 @@
         anro_ktranslate_nautobot_records:
           - name: router03
             primary_ip4:
-              address: 192.0.2.3/32
+              host: 192.0.2.3
 
     - name: NAUTOBOT | Verify instance inventory isolation
       ansible.builtin.assert:
