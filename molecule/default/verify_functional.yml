@@ -76,6 +76,39 @@
       loop_control:
         label: "{{ item.item }}"
 
+    - name: POLLING | Inspect applied checksum state
+      ansible.builtin.stat:
+        path: "/etc/ktranslate/{{ item }}/.applied-checksums.yml"
+      loop: [ktranslate-polling-ansible, ktranslate-polling-url]
+      register: anro_ktranslate_test_applied_stats
+
+    - name: POLLING | Assert applied state is private
+      ansible.builtin.assert:
+        that:
+          - item.stat.isreg
+          - item.stat.mode == '0600'
+          - item.stat.uid == 0
+      loop: "{{ anro_ktranslate_test_applied_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: POLLING | Read applied checksum state
+      ansible.builtin.slurp:
+        src: "/etc/ktranslate/{{ item }}/.applied-checksums.yml"
+      loop: [ktranslate-polling-ansible, ktranslate-polling-url]
+      register: anro_ktranslate_test_applied_states
+
+    - name: POLLING | Assert applied SNMP checksum matches deployed bytes
+      ansible.builtin.assert:
+        that:
+          - anro_ktranslate_test_applied.signal['/etc/ktranslate/snmp.yaml'].checksum == (item.1.content | b64decode | hash('sha1'))
+          - anro_ktranslate_test_applied.service | length == 2
+      vars:
+        anro_ktranslate_test_applied: "{{ item.0.content | b64decode | from_yaml }}"
+      loop: "{{ anro_ktranslate_test_applied_states.results | zip(anro_ktranslate_test_poll_configs.results) | list }}"
+      loop_control:
+        label: "{{ item.0.item }}"
+
     # Require actual device-labelled samples, not merely a healthy HTTP server.
     - name: POLLING | Wait for both devices in each Prometheus endpoint
       ansible.builtin.uri:

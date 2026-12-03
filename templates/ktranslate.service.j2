@@ -1,11 +1,6 @@
 # {{ anro_ktranslate_managed_marker }}
 # Instance type is descriptive metadata; untyped instances intentionally bypass profile defaults.
 # Instance type: {{ anro_ktranslate_instance.type | default('untyped', true) }}
-{% for external_stat in anro_ktranslate_external_file_stats.results | default([]) %}
-{% if not (external_stat.skipped | default(false) | bool) and (external_stat.item.reload | default('restart')) == 'restart' %}
-# Restart-bound external file checksum {{ external_stat.item.host_path }}: {{ external_stat.stat.checksum | default('unavailable') }}
-{% endif %}
-{% endfor %}
 [Unit]
 Description=ktranslate {{ anro_ktranslate_instance.type | default('untyped', true) }} instance {{ anro_ktranslate_instance.name }}
 After=network-online.target
