@@ -6,11 +6,8 @@
 
 # Package installation belongs to the role: systemd units must not rely on
 # Podman being provisioned by an unrelated playbook or Molecule prepare step.
-- name: MAIN | Install Podman runtime dependencies
-  ansible.builtin.import_tasks: runtime_dependencies.yml
-
-- name: MAIN | Prepare ktranslate host directories
-  ansible.builtin.import_tasks: directories.yml
+- name: MAIN | Prepare Podman runtime and host directories
+  ansible.builtin.import_tasks: host.yml
 
 # Reconciliation is performed before desired instances are configured so stale
 # services cannot retain ports or host-network listeners needed by new units.
@@ -21,7 +18,7 @@
 # Deploy the validated mappings, retaining discovery-last ordering. Untyped
 # declarations are grouped separately during validation to preserve deployment ordering.
 - name: MAIN | Configure validated ktranslate instances
-  ansible.builtin.include_tasks: configure_instance.yml
+  ansible.builtin.include_tasks: instance.yml
   loop: "{{ anro_ktranslate_normalized_instances }}"
   loop_control:
     loop_var: anro_ktranslate_normalized_instance

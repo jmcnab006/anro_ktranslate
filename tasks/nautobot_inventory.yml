@@ -3,6 +3,7 @@
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_devices: {}
 
+# selectattr keeps records where primary_ip4 exists and is a mapping.
 - name: NAUTOBOT | Select records with primary IPv4 addresses
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_eligible: >-
@@ -33,6 +34,7 @@
         == (anro_ktranslate_nautobot_eligible | map(attribute='name') | unique(case_sensitive=true) | list | length)
     fail_msg: Nautobot device names must be unique within an instance.
 
+# Sort by case-sensitive name and combine one name-keyed device at a time.
 - name: NAUTOBOT | Build deterministic device mapping
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_devices: >-
@@ -49,6 +51,8 @@
       skipped {{ (anro_ktranslate_nautobot_records | length) - (anro_ktranslate_nautobot_eligible | length) }}
       without primary IPv4 addresses.
 
+# Recursive combine gives existing configuration precedence over generated
+# identity fields; later lists replace earlier lists.
 - name: NAUTOBOT | Merge generated inventory beneath existing configuration
   ansible.builtin.set_fact:
     anro_ktranslate_effective_snmp_config: >-

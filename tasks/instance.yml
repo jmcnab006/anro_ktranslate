@@ -1,21 +1,579 @@
 ---
+- name: CONFIGURE INSTANCE | Select validated instance
+  ansible.builtin.set_fact:
+    anro_ktranslate_instance: "{{ anro_ktranslate_normalized_instance }}"
+  no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+# Remove null keyed arguments after merging. null is the documented operator
+# mechanism for deleting an argument supplied by a selected type profile without
+# having to copy or reconstruct the profile's complete CLI configuration.
+- name: CONFIGURE INSTANCE | Initialize rendered ktranslate arguments for {{ anro_ktranslate_normalized_instance.name }}
+  ansible.builtin.set_fact:
+    anro_ktranslate_rendered_command: []
+
+# dict2items exposes key/value pairs; sort makes CLI order deterministic.
+# Skip null values, stringify scalars, and lowercase booleans for Go flags.
+- name: CONFIGURE INSTANCE | Render keyed ktranslate arguments for {{ anro_ktranslate_normalized_instance.name }}
+  ansible.builtin.set_fact:
+    anro_ktranslate_rendered_command: >-
+      {{
+        anro_ktranslate_rendered_command
+        + [
+            '-'
+            ~ item.key
+            ~ '='
+            ~ (
+                (item.value | string | lower)
+                if item.value is boolean
+                else (item.value | string)
+              )
+          ]
+      }}
+  loop: "{{ anro_ktranslate_instance.ktranslate_args | default({}) | dict2items | sort(attribute='key') }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value is not none
+
+# Materialize the command consumed by the generic instance deployment. Raw
+# command wins only when explicitly present; otherwise keyed arguments render to
+# -key=value. Instances using neither surface retain the legacy default command.
+# combine replaces only command; explicit command wins, then rendered flags,
+# then the global default.
+- name: CONFIGURE INSTANCE | Select effective command for {{ anro_ktranslate_normalized_instance.name }}
+  ansible.builtin.set_fact:
+    anro_ktranslate_instance: >-
+      {{
+        anro_ktranslate_instance
+        | combine(
+            {
+              'command': (
+                anro_ktranslate_instance.command
+                if anro_ktranslate_instance.command is defined
+                else (
+                  anro_ktranslate_rendered_command
+                  if anro_ktranslate_instance.ktranslate_args is defined
+                  else anro_ktranslate_default_command
+                )
+              )
+            },
+            recursive=false
+          )
+      }}
+
+
 - name: INSTANCE | Ensure image availability
-  ansible.builtin.include_tasks: instance/05_image.yml
   when: anro_ktranslate_instance.enabled | bool
+  block:
+    # Podman image exists returns 1 for an absent image and 125 for runtime errors.
+    - name: INSTANCE | Check local effective image
+      ansible.builtin.command:
+        argv:
+          - "{{ anro_ktranslate_podman_binary }}"
+          - image
+          - exists
+          - "{{ anro_ktranslate_instance.image }}"
+      register: anro_ktranslate_image_exists
+      changed_when: false
+      failed_when: anro_ktranslate_image_exists.rc not in [0, 1]
+      check_mode: false
+
+    - name: INSTANCE | Require local image when pulling is disabled
+      ansible.builtin.assert:
+        that:
+          - anro_ktranslate_image_exists.rc == 0
+        fail_msg: "Image {{ anro_ktranslate_instance.image }} is absent and pull_policy is never."
+      when: (anro_ktranslate_instance.pull_policy | default(anro_ktranslate_default_pull_policy)) == 'never'
+
+    # Shared references are pulled only once because subsequent instances find the
+    # image locally. The existing runtime pull policy remains authoritative at start.
+    - name: INSTANCE | Pull missing effective image before activation
+      ansible.builtin.command:
+        argv:
+          - "{{ anro_ktranslate_podman_binary }}"
+          - pull
+          - "{{ anro_ktranslate_instance.image }}"
+      changed_when: true
+      when:
+        - anro_ktranslate_image_exists.rc == 1
+        - (anro_ktranslate_instance.pull_policy | default(anro_ktranslate_default_pull_policy)) != 'never'
 
 - name: INSTANCE | Prepare and validate configuration
-  ansible.builtin.include_tasks: instance/10_prepare.yml
+  block:
+    - name: INSTANCE | Set derived paths for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.set_fact:
+        anro_ktranslate_current_config_dir: "{{ anro_ktranslate_config_dir }}/{{ anro_ktranslate_instance.name }}"
+        anro_ktranslate_applied_state_file: >-
+          {{ anro_ktranslate_config_dir }}/{{ anro_ktranslate_instance.name }}/.applied-checksums.yml
+
+    # The per-instance directory stores role-managed configuration and the private
+    # checksum state used to detect externally owned reloadable file changes. It must
+    # remain traversable by the non-root UID used by the ktranslate container because
+    # individual configuration files are bind-mounted from beneath this directory.
+    - name: INSTANCE | Create configuration directory for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.file:
+        path: "{{ anro_ktranslate_current_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: INSTANCE | Require runtime identity for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.assert:
+        quiet: "{{ not (anro_ktranslate_debug | bool) }}"
+        that:
+          - anro_ktranslate_runtime_uid is not none
+          - anro_ktranslate_runtime_gid is not none
+          - anro_ktranslate_runtime_uid | string is match('^[0-9]+$')
+          - anro_ktranslate_runtime_gid | string is match('^[0-9]+$')
+      when: >-
+        (anro_ktranslate_instance.discovery_output | default(false) | bool)
+        or (anro_ktranslate_instance.runtime_output | default(false) | bool)
+
+    # Give ktranslate a dedicated writable directory for runtime output. A direct
+    # file bind prevents metadata/replace operations used by some outputs, while
+    # mounting all of /etc/ktranslate would overlap the role's read-only configuration
+    # mounts. The image runtime UID/GID is not part of the role contract, so only the
+    # isolated runtime directory is writable by the container.
+    - name: INSTANCE | Create runtime output directory for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.file:
+        path: "{{ anro_ktranslate_current_config_dir }}/runtime"
+        state: directory
+        owner: "{{ anro_ktranslate_runtime_uid }}"
+        group: "{{ anro_ktranslate_runtime_gid }}"
+        mode: "0750"
+      when: >-
+        (anro_ktranslate_instance.discovery_output | default(false) | bool)
+        or (anro_ktranslate_instance.runtime_output | default(false) | bool)
+
+    # snmp.yaml is always role-owned. Resolve baseline, optional URL, and optional
+    # local config before generic file reconciliation so download/parse failures are
+    # fail-closed and cannot disturb the last-known-good active configuration.
+    - name: INSTANCE | Resolve effective SNMP configuration for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.include_tasks: snmp_config.yml
+
+    - name: INSTANCE | Inspect external files for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.stat:
+        path: "{{ item.host_path }}"
+        get_checksum: false
+      loop: "{{ anro_ktranslate_instance.files }}"
+      loop_control:
+        label: "{{ item.host_path | default(item.name) }}"
+      when: (item.source | default('managed')) == 'external'
+      register: anro_ktranslate_external_file_stats
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    # Fail before systemd/Podman when an external producer has not created its file.
+    # This gives the producing pipeline a deterministic failure instead of allowing
+    # Podman to fail later with an invalid bind mount.
+    - name: INSTANCE | Assert external files exist for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.assert:
+        quiet: "{{ not (anro_ktranslate_debug | bool) }}"
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+        fail_msg: >-
+          External file {{ item.item.host_path }} for {{ anro_ktranslate_instance.name }}
+          must exist before the ktranslate service is started.
+      loop: "{{ anro_ktranslate_external_file_stats.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.host_path | default('UNKNOWN') }}"
+      when: not (item.skipped | default(false) | bool)
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    - name: INSTANCE | Create URL download staging directory for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.file:
+        path: "{{ anro_ktranslate_current_config_dir }}/.downloads"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      when: >-
+        anro_ktranslate_instance.files
+        | selectattr('source', 'defined')
+        | selectattr('source', 'equalto', 'url')
+        | list
+        | length > 0
+
+    - name: INSTANCE | Stage URL files for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ anro_ktranslate_current_config_dir }}/.downloads/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0600"
+        validate_certs: "{{ item.validate_certs | default(true) | bool }}"
+      loop: "{{ anro_ktranslate_instance.files }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: (item.source | default('managed')) == 'url'
+      no_log: "{{ item.no_log | default(false) | bool }}"
 
 - name: INSTANCE | Deploy configuration files
-  ansible.builtin.include_tasks: instance/20_configuration.yml
+  block:
+    - name: INSTANCE | Inspect previous active SNMP configuration
+      ansible.builtin.stat:
+        path: "{{ anro_ktranslate_current_config_dir }}/snmp.yaml"
+      register: anro_ktranslate_previous_snmp_stat
+
+    - name: INSTANCE | Back up previous active SNMP configuration
+      ansible.builtin.copy:
+        src: "{{ anro_ktranslate_current_config_dir }}/snmp.yaml"
+        dest: "{{ anro_ktranslate_current_config_dir }}/.snmp-rollback.yaml"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      # Preserve the rollback snapshot on converged runs.
+      when:
+        - anro_ktranslate_previous_snmp_stat.stat.exists
+        - >-
+          anro_ktranslate_previous_snmp_stat.stat.checksum
+          != (anro_ktranslate_rendered_snmp_config | hash('sha1'))
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    - name: INSTANCE | Render managed files for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.copy:
+        dest: "{{ anro_ktranslate_current_config_dir }}/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode | default('0640') }}"
+        content: >-
+          {{
+            item.content
+            if (item.format | default('raw')) == 'raw'
+            else (
+              item.content | to_nice_json(indent=2)
+              if (item.format | default('raw')) == 'json'
+              else item.content | to_nice_yaml(indent=2, sort_keys=false)
+            )
+          }}
+      loop: "{{ anro_ktranslate_instance.files }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: (item.source | default('managed')) == 'managed'
+      no_log: "{{ item.no_log | default(false) | bool }}"
+
+    # Promotion occurs only after every URL download succeeds. copy compares staged
+    # and active bytes, providing deterministic changed state for restart/signal
+    # classification while preserving the active file on download failure.
+    - name: INSTANCE | Promote downloaded URL files for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.copy:
+        src: "{{ anro_ktranslate_current_config_dir }}/.downloads/{{ item.name }}"
+        dest: "{{ anro_ktranslate_current_config_dir }}/{{ item.name }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "{{ item.mode | default('0640') }}"
+      loop: "{{ anro_ktranslate_instance.files }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: (item.source | default('managed')) == 'url'
+      no_log: "{{ item.no_log | default(false) | bool }}"
+
+    # map extracts file names; difference removes names whose source is external.
+    - name: INSTANCE | Build desired managed file list
+      ansible.builtin.set_fact:
+        anro_ktranslate_desired_managed_file_names: >-
+          {{ anro_ktranslate_instance.files
+             | map(attribute='name') | list
+             | difference(anro_ktranslate_instance.files
+               | selectattr('source', 'defined') | selectattr('source', 'equalto', 'external')
+               | map(attribute='name') | list) }}
+
+    - name: INSTANCE | Find existing managed files for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.find:
+        paths: "{{ anro_ktranslate_current_config_dir }}"
+        file_type: file
+        recurse: false
+        hidden: false
+      register: anro_ktranslate_existing_managed_files
+
+    # Removing a previously mounted managed file changes container mount topology.
+    # Treat this as restart-bound even if the removed file used signal reloads.
+    - name: INSTANCE | Remove obsolete managed files for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ anro_ktranslate_existing_managed_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when:
+        - (item.path | basename) not in anro_ktranslate_desired_managed_file_names
+      register: anro_ktranslate_obsolete_managed_files
 
 - name: INSTANCE | Render service files
-  ansible.builtin.include_tasks: instance/30_service.yml
+  block:
+    - name: INSTANCE | Render environment file for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.template:
+        src: ktranslate.env.j2
+        dest: "{{ anro_ktranslate_environment_dir }}/{{ anro_ktranslate_instance.name }}.env"
+        owner: root
+        group: root
+        mode: "0600"
+      register: anro_ktranslate_environment_template
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    - name: INSTANCE | Render systemd unit for {{ anro_ktranslate_instance.name }}
+      ansible.builtin.template:
+        src: ktranslate.service.j2
+        dest: "{{ anro_ktranslate_systemd_dir }}/{{ anro_ktranslate_instance.name }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+      register: anro_ktranslate_unit_template
+
+    # Remove legacy discovery launcher left by a previous role version.
+    - name: INSTANCE | Remove legacy discovery launcher
+      ansible.builtin.file:
+        path: "{{ anro_ktranslate_current_config_dir }}/discovery-run.sh"
+        state: absent
+
+    # Existing timers must be stopped before their units are removed.
+    - name: INSTANCE | Check for legacy discovery timer
+      ansible.builtin.stat:
+        path: "{{ anro_ktranslate_systemd_dir }}/{{ anro_ktranslate_instance.name }}.timer"
+      register: anro_ktranslate_old_timer_stat
+
+    - name: INSTANCE | Stop legacy discovery timer
+      ansible.builtin.systemd_service:
+        name: "{{ anro_ktranslate_instance.name }}.timer"
+        enabled: false
+        state: stopped
+      when: anro_ktranslate_old_timer_stat.stat.exists
+
+    - name: INSTANCE | Remove legacy discovery timer unit
+      ansible.builtin.file:
+        path: "{{ anro_ktranslate_systemd_dir }}/{{ anro_ktranslate_instance.name }}.timer"
+        state: absent
+      register: anro_ktranslate_removed_timer
 
 - name: INSTANCE | Determine unapplied configuration changes
-  ansible.builtin.include_tasks: instance/40_applied_state.yml
   when: not ansible_check_mode
+  block:
+    # Compare actual deployed bytes with the last successful activation, not module
+    # changed flags. This also retries changes left on disk by a failed converge.
+    - name: INSTANCE | Inspect deployed configuration files
+      ansible.builtin.stat:
+        path: >-
+          {{ item.host_path if (item.source | default('managed')) == 'external'
+             else anro_ktranslate_current_config_dir ~ '/' ~ item.name }}
+      loop: "{{ anro_ktranslate_instance.files }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: anro_ktranslate_deployed_file_stats
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    - name: INSTANCE | Inspect deployed service configuration
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ anro_ktranslate_environment_dir }}/{{ anro_ktranslate_instance.name }}.env"
+        - "{{ anro_ktranslate_systemd_dir }}/{{ anro_ktranslate_instance.name }}.service"
+      register: anro_ktranslate_service_file_stats
+
+    - name: INSTANCE | Inspect applied checksum state
+      ansible.builtin.stat:
+        path: "{{ anro_ktranslate_applied_state_file }}"
+      register: anro_ktranslate_applied_state_stat
+
+    - name: INSTANCE | Read applied checksum state
+      ansible.builtin.slurp:
+        src: "{{ anro_ktranslate_applied_state_file }}"
+      register: anro_ktranslate_applied_state_slurp
+      when: anro_ktranslate_applied_state_stat.stat.exists
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    # Decode and parse the saved state only when its file exists; otherwise use
+    # an empty mapping for first deployment.
+    - name: INSTANCE | Initialize deployment checksum state
+      ansible.builtin.set_fact:
+        anro_ktranslate_previous_applied_state: >-
+          {{ (anro_ktranslate_applied_state_slurp.content | b64decode | from_yaml)
+             if anro_ktranslate_applied_state_stat.stat.exists else {} }}
+        anro_ktranslate_current_restart_checksums: {}
+        anro_ktranslate_current_signal_checksums: {}
+        anro_ktranslate_live_reload_signals: []
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    - name: INSTANCE | Validate applied checksum state
+      ansible.builtin.assert:
+        that:
+          - anro_ktranslate_previous_applied_state is mapping
+          - anro_ktranslate_previous_applied_state.restart | default({}) is mapping
+          - anro_ktranslate_previous_applied_state.signal | default({}) is mapping
+        quiet: true
+
+    # item.item is the original file definition from the stat loop; item.stat is
+    # its metadata. Key by container destination and retain checksum and permissions.
+    - name: INSTANCE | Collect restart-bound checksums
+      ansible.builtin.set_fact:
+        anro_ktranslate_current_restart_checksums: >-
+          {{ anro_ktranslate_current_restart_checksums
+             | combine({item.item.destination: [item.stat.checksum, item.stat.mode, item.stat.uid, item.stat.gid]}) }}
+      loop: "{{ anro_ktranslate_deployed_file_stats.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: (item.item.reload | default('restart')) == 'restart'
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    # Key by destination; retain checksum, signal and inode/permission identity
+    # so content changes can be distinguished from replaced bind mounts.
+    - name: INSTANCE | Collect signal-bound checksums
+      ansible.builtin.set_fact:
+        anro_ktranslate_current_signal_checksums: >-
+          {{ anro_ktranslate_current_signal_checksums
+             | combine({item.item.destination: {'checksum': item.stat.checksum,
+                        'signal': item.item.reload_signal | default('USR2'),
+                        'identity': [item.stat.inode, item.stat.mode, item.stat.uid, item.stat.gid]}}) }}
+      loop: "{{ anro_ktranslate_deployed_file_stats.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: (item.item.reload | default('restart')) == 'signal'
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    # Compare saved restart checksums and service-file checksum lists; also
+    # restart for changed templates or removed managed files.
+    - name: INSTANCE | Determine required restart
+      ansible.builtin.set_fact:
+        anro_ktranslate_instance_restart_required: >-
+          {{ not anro_ktranslate_applied_state_stat.stat.exists
+             or anro_ktranslate_current_restart_checksums != (anro_ktranslate_previous_applied_state.restart | default({}))
+             or (anro_ktranslate_service_file_stats.results | map(attribute='stat.checksum') | list)
+                != (anro_ktranslate_previous_applied_state.service | default([]))
+             or anro_ktranslate_environment_template.changed
+             or anro_ktranslate_unit_template.changed
+             or anro_ktranslate_obsolete_managed_files.changed }}
+
+    # Atomic replacement changes the inode behind a file bind mount. A signal
+    # cannot make the existing mount follow the new host pathname; restart instead.
+    - name: INSTANCE | Require restart for replaced signal-bound files
+      ansible.builtin.set_fact:
+        anro_ktranslate_instance_restart_required: true
+      loop: "{{ anro_ktranslate_current_signal_checksums | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when:
+        - item.value.identity != (anro_ktranslate_previous_applied_state.signal | default({})).get(item.key, {}).get('identity')
+
+    # Compare each destination with saved signal state and deduplicate signals.
+    - name: INSTANCE | Collect required live reload signals
+      ansible.builtin.set_fact:
+        anro_ktranslate_live_reload_signals: "{{ (anro_ktranslate_live_reload_signals + [item.value.signal]) | unique | list }}"
+      loop: "{{ anro_ktranslate_current_signal_checksums | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when:
+        - not anro_ktranslate_instance_restart_required | bool
+        - item.value != (anro_ktranslate_previous_applied_state.signal | default({})).get(item.key)
 
 - name: INSTANCE | Activate and record configuration
-  ansible.builtin.include_tasks: instance/50_activation.yml
   when: not ansible_check_mode
+  block:
+    - name: INSTANCE | Activate configuration with rollback on failure
+      block:
+        # Select restarted only for enabled instances requiring restart; otherwise
+        # select started or stopped according to enabled. Reload systemd for unit changes.
+        - name: INSTANCE | Manage persistent service state
+          ansible.builtin.systemd_service:
+            name: "{{ anro_ktranslate_instance.name }}.service"
+            enabled: "{{ anro_ktranslate_instance.enabled | bool }}"
+            daemon_reload: >-
+              {{
+                (anro_ktranslate_instance.enabled | bool and anro_ktranslate_instance_restart_required)
+                or anro_ktranslate_unit_template.changed
+                or anro_ktranslate_removed_timer.changed
+              }}
+            state: >-
+              {{ 'restarted' if (anro_ktranslate_instance.enabled | bool and anro_ktranslate_instance_restart_required)
+                 else ('started' if anro_ktranslate_instance.enabled | bool else 'stopped') }}
+
+        # The nested literal braces pass Podman its Go template without Jinja
+        # interpreting .State.Running.
+        - name: INSTANCE | Verify persistent container is running after activation
+          ansible.builtin.command:
+            argv:
+              - "{{ anro_ktranslate_podman_binary }}"
+              - inspect
+              - --format
+              - "{{ '{{.State.Running}}' }}"
+              - "{{ anro_ktranslate_instance.name }}"
+          register: anro_ktranslate_activation_state
+          changed_when: false
+          until: anro_ktranslate_activation_state.rc == 0 and anro_ktranslate_activation_state.stdout | trim == 'true'
+          retries: "{{ anro_ktranslate_activation_retries }}"
+          delay: "{{ anro_ktranslate_activation_delay }}"
+          when:
+            - anro_ktranslate_instance.enabled | bool
+      rescue:
+        # A previous configuration does not imply a current rollback snapshot.
+        - name: INSTANCE | Inspect SNMP rollback snapshot
+          ansible.builtin.stat:
+            path: "{{ anro_ktranslate_current_config_dir }}/.snmp-rollback.yaml"
+          register: anro_ktranslate_snmp_rollback_stat
+
+        - name: INSTANCE | Restore previous SNMP configuration after activation failure
+          ansible.builtin.copy:
+            src: "{{ anro_ktranslate_current_config_dir }}/.snmp-rollback.yaml"
+            dest: "{{ anro_ktranslate_current_config_dir }}/snmp.yaml"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+          register: anro_ktranslate_snmp_rollback_restore
+          when:
+            - anro_ktranslate_previous_snmp_stat.stat.exists
+            - anro_ktranslate_snmp_rollback_stat.stat.isreg | default(false)
+            # Reject snapshots left over from a different configuration.
+            - >-
+              anro_ktranslate_snmp_rollback_stat.stat.checksum
+              == anro_ktranslate_previous_snmp_stat.stat.checksum
+          no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+        - name: INSTANCE | Restart service with restored configuration
+          ansible.builtin.systemd_service:
+            name: "{{ anro_ktranslate_instance.name }}.service"
+            state: restarted
+          when:
+            - anro_ktranslate_snmp_rollback_restore is changed
+            - anro_ktranslate_instance.enabled | bool
+
+        - name: INSTANCE | Fail deployment after rollback
+          ansible.builtin.fail:
+            msg: "Activation failed for {{ anro_ktranslate_instance.name }}; previous SNMP configuration restored when available."
+
+    # Activation already verified that the container is running. Failed signals
+    # leave applied state untouched so the next converge retries them.
+    - name: INSTANCE | Reload changed dynamic files
+      ansible.builtin.command:
+        argv:
+          - "{{ anro_ktranslate_podman_binary }}"
+          - kill
+          - --signal
+          - "{{ item }}"
+          - "{{ anro_ktranslate_instance.name }}"
+      loop: "{{ anro_ktranslate_live_reload_signals }}"
+      changed_when: true
+      when:
+        - anro_ktranslate_instance.enabled | bool
+        - not anro_ktranslate_instance_restart_required | bool
+
+    # Serialize restart and signal mappings plus service checksums as sorted YAML.
+    - name: INSTANCE | Persist successfully applied checksums
+      ansible.builtin.copy:
+        dest: "{{ anro_ktranslate_applied_state_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+        content: >-
+          {{ {'restart': anro_ktranslate_current_restart_checksums,
+              'signal': anro_ktranslate_current_signal_checksums,
+              'service': anro_ktranslate_service_file_stats.results | map(attribute='stat.checksum') | list}
+             | to_nice_yaml(indent=2, sort_keys=true) }}
+      when: anro_ktranslate_instance.enabled | bool
+      no_log: "{{ not (anro_ktranslate_debug | bool) }}"
+
+    - name: INSTANCE | Remove superseded external checksum state
+      ansible.builtin.file:
+        path: "{{ anro_ktranslate_current_config_dir }}/.external-signal-checksums.yml"
+        state: absent
+      when: anro_ktranslate_instance.enabled | bool

@@ -19,6 +19,8 @@
 # No profile-to-profile inheritance is performed. files is always normalized to
 # a list and optional type to null so validation and configuration evaluate the
 # same structural contract consumed later by tasks and templates.
+# Later combine layers override earlier layers: built-in defaults, role
+# defaults, selected profile, raw instance, then normalized type.
 - name: VALIDATE EFFECTIVE INSTANCE | Normalize {{ anro_ktranslate_raw_instance.name | default('UNNAMED') }}
   ansible.builtin.set_fact:
     anro_ktranslate_validation_instance: >-
@@ -74,6 +76,8 @@
     anro_ktranslate_raw_instance: "{{ anro_ktranslate_validation_instance }}"
 
 # Reject dangerous escape hatches before any host files or units are changed.
+# difference identifies capabilities outside the allowlist; selectattr and
+# rejectattr identify mounts missing explicit read-only settings or socket paths.
 - name: VALIDATE EFFECTIVE INSTANCE | Enforce opt-in container security policy
   ansible.builtin.assert:
     quiet: true

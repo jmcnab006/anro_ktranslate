@@ -23,6 +23,8 @@
 
 # Only a unit containing the role marker and absent from desired instance names
 # is considered stale. This is the safety boundary for destructive cleanup.
+# item.item.path is the original unit path; decode slurped content to check
+# the marker, and strip .service to compare against desired names.
 - name: RECONCILE | Identify stale role-managed services
   ansible.builtin.set_fact:
     anro_ktranslate_stale_services: >-
@@ -45,6 +47,7 @@
   loop: "{{ anro_ktranslate_stale_services }}"
   register: anro_ktranslate_stale_timer_stats
 
+# Find the stat result matching the current service name and test existence.
 - name: RECONCILE | Stop stale discovery timers when present
   ansible.builtin.systemd_service:
     name: "{{ item }}.timer"

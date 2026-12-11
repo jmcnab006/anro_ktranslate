@@ -45,6 +45,8 @@
     fail_msg: Nautobot returned an invalid paginated device response.
   no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
+# Append results to the accumulated list; default with true converts a null
+# next link to empty text, ending recursive pagination.
 - name: NAUTOBOT | Accumulate device records
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_records: "{{ anro_ktranslate_nautobot_records + anro_ktranslate_nautobot_page.json.results }}"

@@ -16,6 +16,8 @@
     anro_ktranslate_nautobot_query_parts: []
 
 # Encode values independently so reserved characters cannot inject filters.
+# Split each token at its first equals sign; URL-encode the value and
+# escape slashes before accumulating query fragments.
 - name: NAUTOBOT | Encode instance filters
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_query_parts: >-
@@ -24,6 +26,7 @@
   loop: "{{ anro_ktranslate_instance.nautobot_filter.split() }}"
   no_log: "{{ not (anro_ktranslate_debug | bool) }}"
 
+# Strip trailing slashes from the base URL and join encoded filters with &.
 - name: NAUTOBOT | Initialize device endpoint
   ansible.builtin.set_fact:
     anro_ktranslate_nautobot_next_url: >-

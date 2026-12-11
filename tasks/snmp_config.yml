@@ -131,6 +131,8 @@
 # JSON input remains supported through the standard YAML serialization path.
 # Preserve the original device block, including timestamp precision and
 # scalar formatting, when device definitions are not explicitly overridden.
+# Decode the slurped base64 source; the multiline regex captures a top-level
+# devices line and following indented lines. Missing matches become empty text.
 - name: SNMP CONFIG | Extract original YAML devices block for {{ anro_ktranslate_instance.name }}
   ansible.builtin.set_fact:
     anro_ktranslate_source_devices_block: >-
@@ -145,6 +147,8 @@
   no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_instance.url is defined
 
+# Preserve source text only when remote devices exist and no Nautobot,
+# instance or baseline device override applies.
 - name: SNMP CONFIG | Select lossless device rendering for {{ anro_ktranslate_instance.name }}
   ansible.builtin.set_fact:
     anro_ktranslate_preserve_source_devices: >-
@@ -168,6 +172,8 @@
 
 # Render all non-device configuration through the normal YAML serializer.
 # The downloaded device block is appended separately when preservation is enabled.
+# Convert mapping to key/value entries, remove devices, rebuild the mapping
+# and serialize the remaining keys.
 - name: SNMP CONFIG | Render configuration without devices for {{ anro_ktranslate_instance.name }}
   ansible.builtin.set_fact:
     anro_ktranslate_rendered_snmp_config: >-
@@ -184,6 +190,7 @@
   no_log: "{{ not (anro_ktranslate_debug | bool) }}"
   when: anro_ktranslate_preserve_source_devices | bool
 
+# Trim both fragments and join with a newline (character code 10).
 - name: SNMP CONFIG | Append preserved devices for {{ anro_ktranslate_instance.name }}
   ansible.builtin.set_fact:
     anro_ktranslate_rendered_snmp_config: >-
@@ -274,6 +281,7 @@
           ).devices | default({}) | length
         }}
 
+# Parse rendered text and compare device counts with the merged mapping.
 - name: SNMP CONFIG | Validate rendered YAML for {{ anro_ktranslate_instance.name }}
   ansible.builtin.assert:
     that:
@@ -319,6 +327,8 @@
 # ktranslate runs as a non-root UID. The active bind-mounted
 # configuration must therefore be world-readable; the staged
 # remote source remains root-only at 0600.
+# Append a managed snmp.yaml entry to files and replace only that list in
+# the effective instance mapping.
 - name: SNMP CONFIG | Register effective configuration for {{ anro_ktranslate_instance.name }}
   ansible.builtin.set_fact:
     anro_ktranslate_instance: >-

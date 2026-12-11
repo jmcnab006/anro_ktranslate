@@ -82,6 +82,8 @@
 
 # Raw instances are normalized before detailed validation so values inherited
 # from profiles receive the same validation as values written on the instance.
+# Concatenate three filtered lists: untyped, typed non-discovery, then
+# discovery. Preserve order within each group.
 - name: VALIDATE | Validate ktranslate instance definitions
   ansible.builtin.include_tasks: validate_effective_instance.yml
   loop: >-
@@ -95,6 +97,7 @@
 
 # Exact instance names are the systemd unit and Podman container basenames, so
 # duplicates would cause destructive collisions even if their types differ.
+# Compare the count of unique names with the original name count.
 - name: VALIDATE | Assert ktranslate instance names are unique
   ansible.builtin.assert:
     quiet: "{{ not (anro_ktranslate_debug | bool) }}"
